@@ -15,6 +15,8 @@ export const commands = {
 	setDefaultModel: (connectionId: number, modelId: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_default_model", { connectionId, modelId })),
 	setModelVision: (connectionId: number, modelId: string, supports: boolean | null) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_model_vision", { connectionId, modelId, supports })),
 	setModelEffort: (connectionId: number, modelId: string, effort: Effort | null) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_model_effort", { connectionId, modelId, effort })),
+	/**  LM Studio, LM Studio Bionic or Jan running on this computer and not yet added. */
+	detectLocalServers: () => typedError<LocalServer[], AppError_Serialize>(__TAURI_INVOKE("detect_local_servers")),
 	sendMessage: (surface: ChatSurface, connectionId: number, modelId: string, messages: ChatInput_Deserialize[], onEvent: Channel<ChatEvent_Deserialize>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("send_message", { surface, connectionId, modelId, messages, onEvent })),
 	stopReply: (surface: ChatSurface) => __TAURI_INVOKE<void>("stop_reply", { surface }),
 	openFolder: () => typedError<WorkspaceInfo | null, WorkspaceError>(__TAURI_INVOKE("open_folder")),
@@ -360,6 +362,15 @@ export type LocalModelView_Serialize = {
 	supportsTools: boolean | null,
 	contextLength: number | null,
 	numCtx: number,
+};
+
+/**  A local server that answered: how many models it lists now, or that it wants a key. */
+export type LocalServer = {
+	preset: string,
+	label: string,
+	baseUrl: string,
+	models: number,
+	needsKey: boolean,
 };
 
 export type ModelInfo = ModelInfo_Serialize | ModelInfo_Deserialize;

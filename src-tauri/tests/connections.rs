@@ -2,7 +2,7 @@
 
 mod common;
 
-use aidp_lib::connections::{AppError, NewConnection, Services};
+use aidp_lib::connections::{AppError, LocalCandidate, LocalServer, NewConnection, Services};
 use aidp_lib::db;
 use aidp_lib::gateway::{
     ChatMessage, ConnectionKind, Effort, EffortSupport, ModelInfo, ProviderError, Role, Usage,
@@ -670,6 +670,104 @@ async fn a_local_server_can_be_added_and_used_without_a_key() {
 
     services.delete_connection(id).unwrap();
     assert!(services.list_connections().unwrap().is_empty());
+}
+
+/// Auto-detect checks each local address once, with no key: one that lists
+/// models is found with its count, one that wants a key is found as needing one,
+/// and a closed port or a reply that isn't a model list is left out.
+#[tokio::test]
+async fn detect_finds_local_servers_that_answer() {
+    let answers = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .and(NoAuth)
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": [{"id": "a"}, {"id": "b"}]
+        })))
+        .mount(&answers)
+        .await;
+    let wants_key = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&wants_key)
+        .await;
+    let not_a_model_server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("<html>hello</html>"))
+        .mount(&not_a_model_server)
+        .await;
+
+    let answers_url = format!("{}/v1", answers.uri());
+    let wants_key_url = format!("{}/v1", wants_key.uri());
+    let html_url = format!("{}/v1", not_a_model_server.uri());
+    let candidates = [
+        LocalCandidate { preset: "lmstudio", label: "LM Studio", base_url: &answers_url },
+        LocalCandidate { preset: "jan", label: "Jan", base_url: &wants_key_url },
+        LocalCandidate { preset: "bionic", label: "LM Studio Bionic", base_url: &html_url },
+        LocalCandidate { preset: "closed", label: "Closed", base_url: "http://127.0.0.1:9/v1" },
+    ];
+
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let found = services.detect_local_servers(&candidates).await;
+    assert_eq!(
+        found,
+        vec![
+            LocalServer {
+                preset: "lmstudio".to_string(),
+                label: "LM Studio".to_string(),
+                base_url: answers_url.clone(),
+                models: 2,
+                needs_key: false,
+            },
+            LocalServer {
+                preset: "jan".to_string(),
+                label: "Jan".to_string(),
+                base_url: wants_key_url.clone(),
+                models: 0,
+                needs_key: true,
+            },
+        ]
+    );
+}
+
+/// A server already added as a connection isn't offered again, whether it was
+/// added as localhost or 127.0.0.1.
+#[tokio::test]
+async fn detect_skips_a_server_already_added() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": [{"id": "m"}]})))
+        .mount(&server)
+        .await;
+    let url_127 = format!("{}/v1", server.uri());
+    let url_localhost = url_127.replace("127.0.0.1", "localhost");
+
+    let services = create_services(Arc::new(MemoryStore::default()));
+    services
+        .add_connection(NewConnection {
+            kind: ConnectionKind::OpenaiCompat,
+            label: "Mine".to_string(),
+            base_url: url_localhost,
+            api_key: String::new(),
+        })
+        .await
+        .unwrap();
+
+    let candidates = [LocalCandidate { preset: "lmstudio", label: "LM Studio", base_url: &url_127 }];
+    assert_eq!(services.detect_local_servers(&candidates).await, vec![]);
+}
+
+/// Live check against whatever runs on this computer; never in CI.
+/// Run: cargo test --test connections live_detect -- --ignored --nocapture
+#[tokio::test]
+#[ignore = "needs LM Studio, Bionic or Jan running locally"]
+async fn live_detect_lists_running_local_servers() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let found = services.detect_local_servers(&aidp_lib::connections::LOCAL_SERVERS).await;
+    println!("found: {found:#?}");
+    assert!(!found.is_empty(), "start LM Studio, Bionic or Jan's local server first");
 }
 
 /// No key is allowed only for an OpenAI-compatible server on this computer or the

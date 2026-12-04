@@ -27,6 +27,75 @@ fn keyless(kind: ConnectionKind, base_url: &str, key_hint: &str) -> bool {
         && check_base_url(base_url) == Some(Transport::LocalHttp)
 }
 
+/// A local model server auto-detect checks: its preset id (as in the Add a model
+/// dialog), its name and the base URL it serves at by default.
+pub struct LocalCandidate<'a> {
+    pub preset: &'a str,
+    pub label: &'a str,
+    pub base_url: &'a str,
+}
+
+/// Where LM Studio, LM Studio Bionic and Jan serve by default. Bionic's port is
+/// the one its own settings use on the dev machine (2026-12-04).
+pub const LOCAL_SERVERS: [LocalCandidate<'static>; 3] = [
+    LocalCandidate { preset: "lmstudio", label: "LM Studio", base_url: "http://127.0.0.1:1234/v1" },
+    LocalCandidate {
+        preset: "bionic",
+        label: "LM Studio Bionic",
+        base_url: "http://127.0.0.1:1235/v1",
+    },
+    LocalCandidate { preset: "jan", label: "Jan", base_url: "http://127.0.0.1:1337/v1" },
+];
+
+/// A local server that answered: how many models it lists now, or that it wants a key.
+#[derive(Serialize, Type, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalServer {
+    pub preset: String,
+    pub label: String,
+    pub base_url: String,
+    pub models: u32,
+    pub needs_key: bool,
+}
+
+/// One quick, keyless look at a local server's model list. None when it is not
+/// running, or what answers is not an OpenAI-compatible server.
+async fn probe_local_server(http: &reqwest::Client, c: &LocalCandidate<'_>) -> Option<LocalServer> {
+    let resp = http
+        .get(format!("{}/models", c.base_url))
+        .timeout(std::time::Duration::from_millis(1500))
+        .send()
+        .await
+        .ok()?;
+    let found = |models, needs_key| LocalServer {
+        preset: c.preset.to_string(),
+        label: c.label.to_string(),
+        base_url: c.base_url.to_string(),
+        models,
+        needs_key,
+    };
+    match resp.status().as_u16() {
+        401 | 403 => Some(found(0, true)),
+        200 => {
+            let body: serde_json::Value = resp.json().await.ok()?;
+            let count = body.get("data")?.as_array()?.len();
+            Some(found(u32::try_from(count).unwrap_or(u32::MAX), false))
+        }
+        _ => None,
+    }
+}
+
+/// The host and port a base URL points at, with localhost spelled 127.0.0.1, so a
+/// server added either way is recognised.
+fn server_address(base_url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(base_url).ok()?;
+    let host = match url.host_str()? {
+        "localhost" => "127.0.0.1",
+        h => h,
+    };
+    Some(format!("{host}:{}", url.port_or_known_default()?))
+}
+
 #[derive(Deserialize, Type, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct NewConnection {
@@ -383,6 +452,26 @@ impl Services {
             connection,
             available,
         })
+    }
+
+    /// The local servers among `candidates` that are running now and not yet added
+    /// as a connection. All are checked at once, with no key.
+    pub async fn detect_local_servers(&self, candidates: &[LocalCandidate<'_>]) -> Vec<LocalServer> {
+        let added: Vec<String> = self
+            .list_connections()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|c| server_address(&c.base_url))
+            .collect();
+        let probes = candidates
+            .iter()
+            .filter(|c| server_address(c.base_url).is_some_and(|a| !added.contains(&a)))
+            .map(|c| probe_local_server(&self.http, c));
+        futures_util::future::join_all(probes)
+            .await
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     pub fn list_connections(&self) -> Result<Vec<ConnectionView>, AppError> {

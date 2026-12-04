@@ -50,6 +50,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::connections::set_default_model,
         commands::connections::set_model_vision,
         commands::connections::set_model_effort,
+        commands::connections::detect_local_servers,
         commands::chat::send_message,
         commands::chat::stop_reply,
         commands::workspace::open_folder,

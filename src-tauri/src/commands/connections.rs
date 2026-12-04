@@ -1,5 +1,6 @@
 use crate::connections::{
-    AddedConnection, AppError, ChatModel, ConnectionView, NewConnection, Services,
+    AddedConnection, AppError, ChatModel, ConnectionView, LocalServer, NewConnection, Services,
+    LOCAL_SERVERS,
 };
 use crate::gateway::{Effort, ModelInfo};
 use tauri::State;
@@ -8,6 +9,13 @@ use tauri::State;
 #[specta::specta]
 pub fn list_connections(services: State<'_, Services>) -> Result<Vec<ConnectionView>, AppError> {
     services.list_connections()
+}
+
+/// LM Studio, LM Studio Bionic or Jan running on this computer and not yet added.
+#[tauri::command]
+#[specta::specta]
+pub async fn detect_local_servers(services: State<'_, Services>) -> Result<Vec<LocalServer>, AppError> {
+    Ok(services.detect_local_servers(&LOCAL_SERVERS).await)
 }
 
 #[tauri::command]
