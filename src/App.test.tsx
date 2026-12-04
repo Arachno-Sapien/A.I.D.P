@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./lib/bindings", () => ({
   commands: {
     listConnections: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
+    detectLocalServers: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     chatModels: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     recentFolders: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     watchClose: vi.fn().mockResolvedValue(undefined),
