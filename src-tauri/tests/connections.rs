@@ -770,6 +770,55 @@ async fn live_detect_lists_running_local_servers() {
     assert!(!found.is_empty(), "start LM Studio, Bionic or Jan's local server first");
 }
 
+/// Live chat through a local server found by auto-detect, added with no key,
+/// streamed through the real adapter; never in CI.
+/// Run: AIDP_LIVE_MODEL=<model id> cargo test --test connections live_local_chat -- --ignored --nocapture
+#[tokio::test]
+#[ignore = "needs a local server with a chat model loaded or loadable"]
+async fn live_local_chat_streams_without_a_key() {
+    let model = std::env::var("AIDP_LIVE_MODEL").unwrap();
+    let store = Arc::new(MemoryStore::default());
+    let services = create_services(store.clone());
+    let server = services
+        .detect_local_servers(&aidp_lib::connections::LOCAL_SERVERS)
+        .await
+        .into_iter()
+        .next()
+        .expect("start LM Studio, Bionic or Jan's local server first");
+    let added = services
+        .add_connection(NewConnection {
+            kind: ConnectionKind::OpenaiCompat,
+            label: server.label.clone(),
+            base_url: server.base_url.clone(),
+            api_key: String::new(),
+        })
+        .await
+        .unwrap();
+    let ids: Vec<&str> = added.available.iter().map(|m| m.id.as_str()).collect();
+    println!("{} at {} lists: {ids:?}", server.label, server.base_url);
+    assert!(ids.contains(&model.as_str()));
+    assert!(!store.contains(added.connection.id));
+
+    let (channel, events_log) = capture();
+    let usage = services
+        .stream(
+            added.connection.id,
+            model,
+            vec![ChatMessage {
+                role: Role::User,
+                content: "Reply with only the second word: oak, maple, pine. /no_think".to_string(),
+            }],
+            vec![],
+            channel,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let reply = deltas(&events_log).concat();
+    println!("reply: {reply:?}\nusage: {usage:?}");
+    assert!(!reply.trim().is_empty());
+}
+
 /// No key is allowed only for an OpenAI-compatible server on this computer or the
 /// local network: a cloud address or an Anthropic connection still needs one.
 #[tokio::test]
