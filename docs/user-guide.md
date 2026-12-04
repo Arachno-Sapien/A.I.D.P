@@ -1,6 +1,26 @@
 # A.I.D.P User Guide
 
-A complete guide to using **A.I.D.P** on your computer: connecting cloud models, running local Ollama models, chatting, and working on code in the AI coding workspace.
+A guide to using **A.I.D.P** on your computer: connecting AI models, chatting with them, and working on code with an AI that asks before it changes anything.
+
+## Start here (5 steps)
+
+1. **Install** the app for your system ([Install](#install)).
+2. **Add a model.** Open **Models** → **Add a model**. Pick a cloud provider and paste its API key, or pick a local app (Ollama, LM Studio, LM Studio Bionic or Jan) that runs models on your computer for free ([Connecting Models](#2-connecting-models)).
+3. **Chat.** Open **Chat**, choose the model at the top, type, and press Enter. **Stop** ends a reply early.
+4. **Work on code.** Open **Workspace** → open a folder. Ask the AI panel on the right about the open file. Every change it suggests appears as a diff you **Accept** or **Reject**.
+5. **Let it do more (optional).** Turn on **Agent** in the AI panel. It can read files, propose edits and run commands such as your tests, and each command waits for your **Run**.
+
+## How do I…?
+
+| I want to… | Go to |
+| --- | --- |
+| Use a free model on my own computer | [Local Models (Ollama)](#local-models-ollama), or [LM Studio, LM Studio Bionic and Jan](#lm-studio-lm-studio-bionic-and-jan) |
+| Use ChatGPT, Claude, Gemini and similar models | [Cloud Models](#cloud-models) |
+| Make a model think harder or faster | [Effort](#effort) |
+| Attach a picture, file or PDF | [Chat Screen](#chat-screen) |
+| Let the AI run my tests or check my web page | [Autonomous Agent Tools](#5-autonomous-agent-tools) |
+| Change the theme or default model | [Settings](#6-settings) |
+| Fix an error message | [Troubleshooting](#7-troubleshooting) |
 
 ---
 
@@ -8,7 +28,7 @@ A complete guide to using **A.I.D.P** on your computer: connecting cloud models,
 
 ### Install
 
-Download the installer for your system from the [latest release](https://github.com/Arachno-Sapien/A.I.D.P/releases/latest). The installers aren't code-signed yet (decision 0017), so Windows and macOS warn the first time you open the app; the steps below get past that once.
+Download the installer for your system from the [latest release](https://github.com/Arachno-Sapien/A.I.D.P/releases/latest). The installers aren't code-signed yet, so Windows and macOS warn the first time you open the app; the steps below get past that once.
 
 **Windows 10 or 11**
 1. Download `A.I.D.P_<version>_x64-setup.exe` and open it.
@@ -53,7 +73,9 @@ To run the app from source instead, follow the [setup guide](setup.md).
 
 ## 2. Connecting Models
 
-A.I.D.P supports both cloud providers (OpenAI, Anthropic, OpenRouter, Groq, DeepSeek, Gemini, or any OpenAI-compatible endpoint) and local models running on your machine via Ollama.
+Two kinds of models work, and you can mix them in one model picker:
+- **Cloud models** (OpenAI, Anthropic, OpenRouter, Groq, DeepSeek, Gemini, or any OpenAI-compatible service) need an account and an API key from that provider, and usually cost money per use.
+- **Local models** run on your own computer for free, with no key: through **Ollama** (managed inside A.I.D.P), or through **LM Studio**, **LM Studio Bionic** or **Jan**. They need enough memory: small models (about 1 GB) run almost anywhere, bigger ones need 8 GB of RAM or more.
 
 ### Cloud Models
 1. Navigate to the **Models** tab in the top navigation.
@@ -66,14 +88,22 @@ A.I.D.P supports both cloud providers (OpenAI, Anthropic, OpenRouter, Groq, Deep
 5. In the **"Choose models"** step, select which models to show in your picker and click **Save**.
 
 ### LM Studio, LM Studio Bionic and Jan
-These apps run models on your computer and can share them with A.I.D.P through a local server.
+These apps run models on your computer and can share them with A.I.D.P through a local server. The app needs at least one **chat** model downloaded first.
 1. Turn on the app's local server: in **LM Studio**, Developer → Server Settings → Status: Running; in **LM Studio Bionic**, Settings → Local Model API → Local API Server; in **Jan**, Settings → Local API Server → Start Server (Jan needs a downloaded chat model first).
 2. Open **Models** in A.I.D.P. A server that is running shows under **Running on this computer**: click **Add**. Or click **Add a model** and choose **LM Studio**, **LM Studio Bionic** or **Jan**.
 3. Leave **API key (optional)** empty unless you set a key in that app (Jan has one under Configuration → API Key). The usual addresses are `http://127.0.0.1:1234/v1` (LM Studio), `http://127.0.0.1:1235/v1` (Bionic) and `http://127.0.0.1:1337/v1` (Jan); change the port if you changed it in the app.
 4. In **Choose models**, tick only chat models. LM Studio and Bionic also list embedding models (names like `text-embedding-...`), which can't chat.
 A connection added without a key shows **No key** on its card; use **Add a key** if you set one later.
 
-**Effort.** Each model has an **Effort** setting: Default, Low, Medium or High. It tells a model that can think how hard to think before it answers. Set it on the **Models** screen (cloud and local models) or beside the model picker in Chat and the workspace. Default leaves the choice to the provider; an Ollama model that can think still thinks by default. Higher levels use more tokens and take longer. DeepSeek treats Medium and High the same, and on Ollama models that only turn thinking on or off, Low, Medium and High all just turn thinking on. If a model refuses an effort level, the reply says "This model ignored the effort level, so it's now off for this model." and the model's select is turned off, reading "This model doesn't take an effort level." To try effort again on that model, untick it under **Choose models**, save, then tick it again and save.
+**Already have a model file?** Jan can use a model you downloaded with LM Studio instead of downloading it again: Jan → Settings → Model Providers → llama.cpp → **Import**, then pick the `.gguf` file (LM Studio keeps them under `~/.lmstudio/models`).
+
+### Effort
+
+Effort tells a model that can "think" how hard to think before it answers.
+- **Where:** the **Effort** list on each model's card on the **Models** screen, or beside the model picker in Chat and the workspace.
+- **Levels:** **Default** (the provider decides), **Low** (faster, cheaper), **Medium**, **High** (slower, more thorough, more tokens).
+- **Good to know:** DeepSeek treats Medium and High the same. On Ollama models that can only turn thinking on or off, Low, Medium and High all just turn it on, and an Ollama model that can think still thinks on Default.
+- **If a model doesn't take it:** the reply says "This model ignored the effort level, so it's now off for this model." and that model's Effort list turns off ("This model doesn't take an effort level."). To try again, untick the model under **Choose models**, save, then tick it again and save.
 
 ### Local Models (Ollama)
 1. Go to the **Models** tab. The top section manages **Ollama (local models)**.
@@ -96,9 +126,9 @@ A connection added without a key shows **No key** on its card; use **Add a key**
 - **Sidebar history:** Click **New chat** to start a fresh thread. Use the filter box to search chats by title. Delete chats with the inline confirmation trash icon. Toggle the chat list using the sidebar icon or `Ctrl+B`, and resize it by dragging the border. Pin important chats to keep them at the top, or archive finished ones into a collapsible Archived section.
 - **Model tag:** Assistant replies display the specific model name used above the reply block.
 - **Markdown & Code:** Replies render formatted tables, lists, blockquotes, and syntax-highlighted code blocks with one-click **Copy**.
+- **Attachments:** Click the paperclip, drop files on the window, or paste a screenshot to attach up to 5 files to a message: images (PNG, JPEG, WebP, GIF, up to 3.75 MB), text or code files (up to 512 KB), and PDFs (up to 20 MB). A PDF is read as text, so a scanned PDF without text can't be attached. Models that can't see images (some local models, or a cloud model you set to **Reads images: No** on the Models screen) refuse images before anything is sent. Attachments also work in the workspace's side chat.
 
 ---
-- **Attachments:** Click the paperclip, drop files on the window, or paste a screenshot to attach up to 5 files to a message: images (PNG, JPEG, WebP, GIF, up to 3.75 MB), text or code files (up to 512 KB), and PDFs (up to 20 MB). A PDF is read as text, so a scanned PDF without text can't be attached. Models that can't see images (some local models, or a cloud model you set to **Reads images: No** on the Models screen) refuse images before anything is sent. Attachments also work in the workspace's side chat.
 
 ## 4. Coding Workspace
 
@@ -143,6 +173,8 @@ With Agent turned on, the model can iteratively explore your project:
 4. `edit_file`: Propose edits to existing files.
 5. `create_file`: Propose creating new files.
 6. `run_command`: Request running commands in the project folder (e.g. tests or builds).
+7. `start_server`: Start a dev server that keeps running in its own terminal tab, read its output, and stop it.
+8. Outside tools you added in Settings, such as Browser checks (see below).
 
 ### Strict Security Rules
 - **Approvals:** Commands pause for **Run** or **Deny**, with two shortcuts. Tick **Run commands without asking** before you send, and the commands of that one task run straight away (it asks you first and turns itself off when the task ends). Or press **Always allow** on a Run card: that exact command then runs without asking in this folder from now on (except while **Review at end** is on, because the agent may have changed what it runs). **Settings → Commands that run without asking** lists these, with Remove. Every command still shows on a card. Outside tools do too, unless you turn on **Run without asking** for that server in Settings (it applies from the next task). File edits do too, unless you turn on **Review at end**.
@@ -168,6 +200,7 @@ Open the **Settings** tab in the top navigation:
 - **Keep local models loaded:** Configure how long Ollama models stay in memory after a reply (Ollama default 5 min, 5 min, 30 min, 1 hour, until Free memory, or unload after each reply).
 - **Updates:** Shows the version you run. The app checks GitHub for a new version once, 10 seconds after it starts; turn **Check for updates at start** off to stop that, and use **Check for updates** to check by hand. A new version shows a bar at the top with **Install and restart** and **Later**. Nothing installs until you click Install, and the app asks you to save your files first. Updates are signed, and the app refuses one whose signature doesn't match.
 - **Outside tools (MCP):** Add, test, turn on or off, and remove stdio MCP tool servers, or fill in the **Browser checks** preset. Never put passwords or tokens into commands (they are saved in SQLite as plain text).
+- **Commands that run without asking:** the commands you chose **Always allow** for, grouped by folder, each with **Remove**.
 
 ---
 
@@ -190,4 +223,7 @@ Open the **Settings** tab in the top navigation:
 | **First Browser checks Test takes a while.** | `npx` is downloading `@playwright/mcp@0.0.85`. | Wait for the first download to finish (120 s start timeout); later starts are quick. |
 | **Browser checks reports a missing browser.** | Playwright's browser isn't installed yet. | Follow the browser install command shown in the error (for example `npx playwright install chromium`), then click **Test** again. |
 | **Browser checks gets `ERR_CONNECTION_REFUSED`.** | The page's server isn't running. A server started with an ordinary command stops when that command ends. | Ask the agent to start it with **Start server** (it keeps running in a terminal tab), or start it yourself in the terminal and give the agent its address. |
+| **LM Studio, Bionic or Jan isn't under "Running on this computer".** | The app's local server is off, or it has no chat model yet. | Download a chat model in that app, turn on its local server (see [LM Studio, LM Studio Bionic and Jan](#lm-studio-lm-studio-bionic-and-jan)), then open **Models** again. If you changed its port, add it with **Add a model** and type the address. |
+| **A found server "needs the key set in its server settings".** | You set an API key in that app (for example Jan → Configuration → API Key). | Click **Add** and paste that same key, or clear the key in the app. |
+| **A local model answers with an error at once.** | You picked an embedding model (names like `text-embedding-...` or `sentence-transformer`), which can't chat. | Open **Choose models** on that connection and keep only chat models. |
 | **"The server did not answer in time."** | An outside tool server hung past its timeout. | Check the server command with **Test** in Settings, or press **Stop** in the agent panel and try again. |

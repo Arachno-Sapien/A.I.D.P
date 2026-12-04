@@ -18,6 +18,8 @@ It runs on Windows, macOS and Linux. Windows is the development machine and gets
 
 ## Download
 
+New here? The [user guide](docs/user-guide.md#start-here-5-steps) starts with five short steps: install, add a model, chat, open a folder, and let the agent help.
+
 Get the installer for your system from the [latest release](https://github.com/Arachno-Sapien/A.I.D.P/releases/latest):
 
 - Windows 10 or 11: `A.I.D.P_<version>_x64-setup.exe`
