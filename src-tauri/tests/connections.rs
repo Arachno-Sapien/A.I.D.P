@@ -596,6 +596,104 @@ async fn stream_uses_the_stored_key() {
     assert_eq!(usage, Usage::default());
 }
 
+/// Matches a request that carries no Authorization header at all.
+struct NoAuth;
+
+impl wiremock::Match for NoAuth {
+    fn matches(&self, request: &wiremock::Request) -> bool {
+        !request.headers.contains_key("authorization")
+    }
+}
+
+/// A local server such as LM Studio or Jan usually has no key (decision 0034):
+/// it is added without one, nothing goes in the keychain, and no request
+/// carries an Authorization header.
+#[tokio::test]
+async fn a_local_server_can_be_added_and_used_without_a_key() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .and(NoAuth)
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"data": [{"id": "local-model"}]})),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(NoAuth)
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-type", "text/event-stream")
+                .set_body_string(sse(&[
+                    r#"{"choices":[{"delta":{"content":"ok"}}]}"#,
+                    "[DONE]",
+                ])),
+        )
+        .mount(&server)
+        .await;
+
+    let store = Arc::new(MemoryStore::default());
+    let services = create_services(store.clone());
+    let added = services
+        .add_connection(NewConnection {
+            kind: ConnectionKind::OpenaiCompat,
+            label: "LM Studio".to_string(),
+            base_url: format!("{}/v1", server.uri()),
+            api_key: "   ".to_string(),
+        })
+        .await
+        .unwrap();
+
+    let id = added.connection.id;
+    assert_eq!(added.connection.key_hint, "");
+    assert!(!store.contains(id), "no keychain entry for a keyless connection");
+    assert_eq!(added.available[0].id, "local-model");
+
+    services.test_connection(id).await.unwrap();
+    let (channel, events_log) = capture();
+    services
+        .stream(
+            id,
+            "local-model".to_string(),
+            vec![ChatMessage {
+                role: Role::User,
+                content: "Hello".to_string(),
+            }],
+            vec![],
+            channel,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deltas(&events_log), vec!["ok"]);
+
+    services.delete_connection(id).unwrap();
+    assert!(services.list_connections().unwrap().is_empty());
+}
+
+/// No key is allowed only for an OpenAI-compatible server on this computer or the
+/// local network: a cloud address or an Anthropic connection still needs one.
+#[tokio::test]
+async fn a_key_is_still_required_for_cloud_and_anthropic() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+    for (kind, base_url) in [
+        (ConnectionKind::OpenaiCompat, "https://api.openai.com/v1"),
+        (ConnectionKind::Anthropic, "http://127.0.0.1:9/v1"),
+    ] {
+        let err = services
+            .add_connection(NewConnection {
+                kind,
+                label: "No key".to_string(),
+                base_url: base_url.to_string(),
+                api_key: String::new(),
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::InvalidInput { .. }), "{kind:?} {base_url}: {err:?}");
+    }
+}
+
 #[tokio::test]
 async fn missing_key_is_reported() {
     let server = MockServer::start().await;

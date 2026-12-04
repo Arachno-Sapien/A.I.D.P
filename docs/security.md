@@ -12,6 +12,8 @@ API keys are stored exclusively in the operating system's native secure credenti
 - **macOS:** Apple Keychain Services
 - **Linux:** Secret Service API (GNOME Keyring or KWallet)
 
+**Local servers without a key (decision 0034):** an OpenAI-compatible server on this computer or the local network (plain `http` to localhost or a private address, such as LM Studio, LM Studio Bionic or Jan) may be added without a key. It then has no keychain entry, an empty key hint, and its requests carry no `Authorization` header. Cloud (`https`) and Anthropic connections always need a key.
+
 Keys **never** reside in plain text files, environment files, or application configuration files. If the operating system keychain is unavailable (for example, on a headless or unconfigured Linux desktop without a Secret Service daemon), the app returns an explicit error and refuses to save the connection. There is no plain-text fallback.
 
 ---

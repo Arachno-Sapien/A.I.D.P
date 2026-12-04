@@ -40,6 +40,19 @@ impl OpenAiCompat {
             echo,
         }
     }
+
+    /// The Authorization header, or none for a local server added without a key
+    /// (decision 0034).
+    fn auth_header(&self) -> Result<Option<HeaderValue>, ProviderError> {
+        let key = self.api_key.expose_secret();
+        if key.is_empty() {
+            return Ok(None);
+        }
+        let mut value =
+            HeaderValue::from_str(&format!("Bearer {key}")).map_err(|_| ProviderError::InvalidKey)?;
+        value.set_sensitive(true);
+        Ok(Some(value))
+    }
 }
 
 /// Adds one reasoning_details fragment: fragments sharing an `index` merge by
@@ -135,18 +148,10 @@ fn image_part(img: &ImageInput) -> serde_json::Value {
 impl ModelProvider for OpenAiCompat {
     async fn list_models(&self) -> Result<Vec<ModelInfo>, ProviderError> {
         let url = format!("{}/models", self.base_url);
-        let mut auth_header =
-            match HeaderValue::from_str(&format!("Bearer {}", self.api_key.expose_secret())) {
-                Ok(val) => val,
-                Err(_) => return Err(ProviderError::InvalidKey),
-            };
-        auth_header.set_sensitive(true);
-
-        let request = self
-            .client
-            .get(&url)
-            .header(reqwest::header::AUTHORIZATION, auth_header)
-            .timeout(LIST_TIMEOUT);
+        let mut request = self.client.get(&url).timeout(LIST_TIMEOUT);
+        if let Some(auth) = self.auth_header()? {
+            request = request.header(reqwest::header::AUTHORIZATION, auth);
+        }
 
         let resp = match request.send().await {
             Ok(r) => r,
@@ -223,13 +228,7 @@ impl ModelProvider for OpenAiCompat {
         cancel: CancellationToken,
     ) -> Result<Reply, ProviderError> {
         let url = format!("{}/chat/completions", self.base_url);
-
-        let mut auth_header =
-            match HeaderValue::from_str(&format!("Bearer {}", self.api_key.expose_secret())) {
-                Ok(val) => val,
-                Err(_) => return Err(ProviderError::InvalidKey),
-            };
-        auth_header.set_sensitive(true);
+        let auth_header = self.auth_header()?;
 
         let mut body_map = serde_json::Map::new();
         body_map.insert("model".to_string(), json!(req.model));
@@ -310,11 +309,10 @@ impl ModelProvider for OpenAiCompat {
 
         let mut effort_ignored = false;
         let resp = loop {
-            let request = self
-                .client
-                .post(&url)
-                .header(reqwest::header::AUTHORIZATION, auth_header.clone())
-                .json(&body);
+            let mut request = self.client.post(&url).json(&body);
+            if let Some(auth) = &auth_header {
+                request = request.header(reqwest::header::AUTHORIZATION, auth.clone());
+            }
 
             let send_fut = request.send();
             let resp = match cancel.run_until_cancelled(send_fut).await {

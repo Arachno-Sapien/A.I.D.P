@@ -2,7 +2,7 @@ use crate::db::connections::{
     delete_connection, get_connection, insert_connection, list_chat_models, list_connections,
     record_test, set_default_model, set_models, update_key_hint, ConnectionRow,
 };
-use crate::gateway::url::check_base_url;
+use crate::gateway::url::{check_base_url, Transport};
 use crate::gateway::{
     provider, ChatEvent, ChatMessage, ChatRequest, ConnectionKind, Effort, EffortSupport, ImageInput, LocalOptions,
     ModelInfo, ModelProvider, ProviderError, Usage,
@@ -17,6 +17,15 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::ipc::Channel;
 use tokio_util::sync::CancellationToken;
+
+/// A connection with no key (decision 0034): an OpenAI-compatible server on this
+/// computer or the local network, added without one, so its key hint is empty.
+/// Cloud addresses and Anthropic connections always need a key.
+fn keyless(kind: ConnectionKind, base_url: &str, key_hint: &str) -> bool {
+    kind == ConnectionKind::OpenaiCompat
+        && key_hint.is_empty()
+        && check_base_url(base_url) == Some(Transport::LocalHttp)
+}
 
 #[derive(Deserialize, Type, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -305,11 +314,6 @@ impl Services {
                 message: "label cannot be blank".to_string(),
             });
         }
-        if key.is_empty() {
-            return Err(AppError::InvalidInput {
-                message: "key cannot be empty".to_string(),
-            });
-        }
 
         let mut base_url = input.base_url.trim().to_string();
         if base_url.ends_with('/') {
@@ -317,6 +321,12 @@ impl Services {
         }
         if check_base_url(&base_url).is_none() {
             return Err(AppError::InsecureUrl { url: base_url });
+        }
+        // Only a local OpenAI-compatible server may go without a key (decision 0034).
+        if key.is_empty() && !keyless(input.kind, &base_url, "") {
+            return Err(AppError::InvalidInput {
+                message: "key cannot be empty".to_string(),
+            });
         }
 
         let secret_key = SecretString::from(key.to_string());
@@ -328,7 +338,11 @@ impl Services {
         );
         let available = prov.list_models().await?;
 
-        let hint = key_hint(&secret_key);
+        let hint = if key.is_empty() {
+            String::new()
+        } else {
+            key_hint(&secret_key)
+        };
         let now = now_secs();
         let id = {
             let db = self.db.lock().map_err(|e| AppError::Storage {
@@ -337,7 +351,13 @@ impl Services {
             insert_connection(&db, input.kind, label, &base_url, &hint, now)?
         };
 
-        if let Err(e) = self.secrets.set(id, &secret_key) {
+        // A keyless local server has nothing to keep in the keychain.
+        let stored = if key.is_empty() {
+            Ok(())
+        } else {
+            self.secrets.set(id, &secret_key)
+        };
+        if let Err(e) = stored {
             if let Ok(db) = self.db.lock() {
                 let _ = delete_connection(&db, id);
             }
@@ -381,12 +401,7 @@ impl Services {
             get_connection(&db, id)?.ok_or(AppError::NotFound)?
         };
 
-        let key = match self.secrets.get(id) {
-            Ok(k) => k,
-            Err(SecretError::NotFound) => return Err(AppError::KeyMissing),
-            Err(SecretError::Unavailable(m)) => return Err(AppError::Keychain { message: m }),
-        };
-
+        let key = self.key_for(&row)?;
         let prov = provider(row.kind, self.http.clone(), row.base_url, key);
         let test_res = prov.test_connection().await;
         let now = now_secs();
@@ -945,17 +960,21 @@ impl Services {
             get_connection(&db, connection_id)?.ok_or(AppError::NotFound)?
         };
 
-        let key = if row.kind == ConnectionKind::Ollama {
-            SecretString::from(String::new())
-        } else {
-            match self.secrets.get(connection_id) {
-                Ok(k) => k,
-                Err(SecretError::NotFound) => return Err(AppError::KeyMissing),
-                Err(SecretError::Unavailable(m)) => return Err(AppError::Keychain { message: m }),
-            }
-        };
-
+        let key = self.key_for(&row)?;
         Ok(provider(row.kind, self.http.clone(), row.base_url, key))
+    }
+
+    /// The key requests to this connection carry: none for Ollama or for a local
+    /// server added without one (decision 0034), otherwise the keychain entry.
+    fn key_for(&self, row: &ConnectionRow) -> Result<SecretString, AppError> {
+        if row.kind == ConnectionKind::Ollama || keyless(row.kind, &row.base_url, &row.key_hint) {
+            return Ok(SecretString::from(String::new()));
+        }
+        match self.secrets.get(row.id) {
+            Ok(k) => Ok(k),
+            Err(SecretError::NotFound) => Err(AppError::KeyMissing),
+            Err(SecretError::Unavailable(m)) => Err(AppError::Keychain { message: m }),
+        }
     }
 
     pub async fn stream(
