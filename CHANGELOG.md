@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.10] - 2026-12-04
+
 ### Added
 - **LM Studio, LM Studio Bionic and Jan:** presets in Add a model with their usual local addresses, and the Models screen offers any of them it finds running ("Running on this computer" → Add).
 - **Local servers without a key:** an OpenAI-compatible server on this computer or the local network can be added with the key left empty; its card shows **No key** (decision 0034). Cloud and Anthropic connections still need a key.
