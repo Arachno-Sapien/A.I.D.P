@@ -5,6 +5,9 @@ export interface ProviderPreset {
   label: string;
   kind: ConnectionKind;
   baseUrl: string;
+  /** A server on this computer: its address can be changed and it needs no key
+   *  unless the user set one (decision 0034). */
+  local?: boolean;
 }
 
 export const CUSTOM_ID = "custom";
@@ -45,5 +48,27 @@ export const PROVIDERS: ProviderPreset[] = [
     label: "Anthropic",
     kind: "anthropic",
     baseUrl: "https://api.anthropic.com/v1",
+  },
+  // Same ids and addresses as LOCAL_SERVERS in src-tauri/src/connections.rs.
+  {
+    id: "lmstudio",
+    label: "LM Studio",
+    kind: "openaiCompat",
+    baseUrl: "http://127.0.0.1:1234/v1",
+    local: true,
+  },
+  {
+    id: "bionic",
+    label: "LM Studio Bionic",
+    kind: "openaiCompat",
+    baseUrl: "http://127.0.0.1:1235/v1",
+    local: true,
+  },
+  {
+    id: "jan",
+    label: "Jan",
+    kind: "openaiCompat",
+    baseUrl: "http://127.0.0.1:1337/v1",
+    local: true,
   },
 ];

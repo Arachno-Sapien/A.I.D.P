@@ -4,6 +4,10 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
+- **2026-12-04 · The repo moved to `A.I.D.P/app`.** `C:/Users/SYED/Documents/Junaid/A.I.D.P` now holds `app/` (this repo) and `site/` (a two-file website, not in git). Run git and the gate from `app/`.
+- **2026-12-04 · LM Studio Bionic serves on 127.0.0.1:1235, not 1234.** Its settings file is `~/.lmstudio/apps/bionic/.internal/http-server-config.json`; `~/.lmstudio/bin/lms.exe server start` uses it when classic LM Studio isn't installed. `/v1/models` also lists embedding models; LM Studio's own `/api/v1/models` marks them `"type": "embedding"`.
+- **2026-12-04 · `ollama list` starts the Ollama app** when it isn't running (it printed "starting Ollama"). Check `netstat` for 11434 instead when you only want to know whether it runs.
+- **2026-12-04 · Jan's Local API Server won't start without a chat model,** and it keeps its port and key out of `%APPDATA%/Jan/*.json`. Defaults per its docs: `127.0.0.1:1337`, prefix `/v1`, key optional (Bearer when set).
 - **2026-11-21 · Attachment references live in `message_hex`.** `insert_message` indexes each message's hex runs (64+ characters) in the same transaction, and `attachments_in_use` reads only that table. Any new way to write or change `messages.content_parts` must update `message_hex` too, or a file still in use can be removed as unused. Runs over 64 characters (`long = 1`) are searched window by window; that scan is fine while they are rare.
 - **2026-11-19 · The app has a custom global allocator.** `main.rs` installs `attachments::pdf::CappedAlloc`; it is the system allocator with no cap except in the `--pdf-text` child, which caps its heap at `CHILD_MEMORY` (1 GB). `setrlimit` was not used: macOS ignores `RLIMIT_AS`, and it needed `libc`. tests/pdf_child.rs runs the real child with a 16 MB cap on a 48 MB bomb.
 - **2026-11-19 · A Settings Test of an MCP server has its own cancel token.** `Hub::test` registers a numbered token per server id (`cancel_mcp_test` and `Hub::stop` cancel it); a guard removes it only if the number is still its own. Off and Remove stay disabled during a Test.

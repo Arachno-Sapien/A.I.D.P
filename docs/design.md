@@ -199,7 +199,7 @@ The Rust core talks to Ollama at 127.0.0.1:11434 directly, so there is no CORS s
 
 **Test machines:** the development laptop (RTX 3050 Ti with 4 GB VRAM, 24 GB RAM), plus one 8 GB RAM machine or VM to check the app stays usable on low-end hardware.
 
-Other local servers (LM Studio, llama.cpp) connect through the OpenAI-compatible adapter as custom endpoints. Only Ollama gets the full management panel in v1.
+Other local servers connect through the OpenAI-compatible adapter. LM Studio (`127.0.0.1:1234`), LM Studio Bionic (`127.0.0.1:1235`) and Jan (`127.0.0.1:1337`) have presets, need no key (decision 0034), and the Models screen offers any of them it finds running (`detect_local_servers`). Only Ollama gets the full management panel in v1.
 
 ## Data model
 

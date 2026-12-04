@@ -16,6 +16,7 @@ vi.mock("../../lib/bindings", () => ({
     setModelVision: vi.fn(),
     setModelEffort: vi.fn(),
     addConnection: vi.fn(),
+    detectLocalServers: vi.fn(),
   },
 }));
 
@@ -37,10 +38,65 @@ describe("ModelsScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useModelsStore.setState({ loadError: null });
+    vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
   });
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("offers a local server found running, and Add opens the dialog set to it", async () => {
+    vi.mocked(commands.detectLocalServers).mockResolvedValue({
+      status: "ok",
+      data: [
+        {
+          preset: "bionic",
+          label: "LM Studio Bionic",
+          baseUrl: "http://127.0.0.1:1235/v1",
+          models: 1,
+          needsKey: false,
+        },
+      ],
+    });
+    useModelsStore.setState({ connections: [], chatModels: [], selected: null, loaded: true });
+    render(<ModelsScreen />);
+
+    expect(await screen.findByText("Running on this computer")).toBeDefined();
+    expect(screen.getByText(/LM Studio Bionic/)).toBeDefined();
+    expect(screen.getByText(/1 model\b/)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add LM Studio Bionic" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a model" });
+    expect(dialog).toBeDefined();
+    expect((screen.getByLabelText("Provider") as HTMLSelectElement).value).toBe("bionic");
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
+      "http://127.0.0.1:1235/v1",
+    );
+  });
+
+  it("says a found server needs its key", async () => {
+    vi.mocked(commands.detectLocalServers).mockResolvedValue({
+      status: "ok",
+      data: [
+        { preset: "jan", label: "Jan", baseUrl: "http://127.0.0.1:1337/v1", models: 0, needsKey: true },
+      ],
+    });
+    useModelsStore.setState({ connections: [], chatModels: [], selected: null, loaded: true });
+    render(<ModelsScreen />);
+    expect(await screen.findByText(/needs the key set in its server settings/)).toBeDefined();
+  });
+
+  it("a connection with no key says so instead of a masked key", () => {
+    useModelsStore.setState({
+      connections: [{ ...conn(5, "Jan"), baseUrl: "http://127.0.0.1:1337/v1", keyHint: "" }],
+      chatModels: [],
+      selected: null,
+      loaded: true,
+    });
+    render(<ModelsScreen onAddClick={vi.fn()} />);
+    expect(screen.getByText("No key")).toBeDefined();
+    expect(screen.queryByText("••••••••")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add a key" })).toBeDefined();
   });
 
   it("masks the key and shows only the hint", () => {

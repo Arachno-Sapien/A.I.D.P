@@ -10,18 +10,25 @@ import { CUSTOM_ID, PROVIDERS } from "./providers";
 
 export interface AddConnectionDialogProps {
   onClose: () => void;
+  /** Opens on a server auto-detect found: its preset and the address it answered at. */
+  initial?: { preset: string; baseUrl: string };
 }
 
-export function AddConnectionDialog({ onClose }: AddConnectionDialogProps) {
+export function AddConnectionDialog({ onClose, initial }: AddConnectionDialogProps) {
+  const start = PROVIDERS.find((p) => p.id === initial?.preset) ?? PROVIDERS[0];
   const [step, setStep] = useState<"form" | "models">("form");
-  const [providerId, setProviderId] = useState(PROVIDERS[0]?.id ?? "openai");
-  const [label, setLabel] = useState(PROVIDERS[0]?.label ?? "OpenAI");
-  const [kind, setKind] = useState<ConnectionKind>(
-    PROVIDERS[0]?.kind ?? "openaiCompat",
-  );
+  const [providerId, setProviderId] = useState(start?.id ?? "openai");
+  const [label, setLabel] = useState(start?.label ?? "OpenAI");
+  const [kind, setKind] = useState<ConnectionKind>(start?.kind ?? "openaiCompat");
   const [baseUrl, setBaseUrl] = useState(
-    PROVIDERS[0]?.baseUrl ?? "https://api.openai.com/v1",
+    initial?.baseUrl ?? start?.baseUrl ?? "https://api.openai.com/v1",
   );
+  const isLocal = PROVIDERS.find((p) => p.id === providerId)?.local === true;
+  // A local OpenAI-compatible server may have no key (decision 0034); Rust checks
+  // the address again and refuses an empty key for anything not local.
+  const keyOptional =
+    isLocal ||
+    (providerId === CUSTOM_ID && kind === "openaiCompat" && /^http:\/\//i.test(baseUrl.trim()));
   const [apiKey, setApiKey] = useState("");
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +53,7 @@ export function AddConnectionDialog({ onClose }: AddConnectionDialogProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apiKey.trim() || testing) return;
+    if ((!keyOptional && !apiKey.trim()) || testing) return;
 
     setTesting(true);
     setError(null);
@@ -130,6 +137,29 @@ export function AddConnectionDialog({ onClose }: AddConnectionDialogProps) {
               />
             </div>
 
+            {isLocal && (
+              <div>
+                <label
+                  htmlFor="baseurl-input"
+                  className="block text-xs font-medium text-neutral-300 mb-1"
+                >
+                  Base URL
+                </label>
+                <input
+                  id="baseurl-input"
+                  aria-label="Base URL"
+                  type="url"
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  required
+                  className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-100 focus:outline-none focus:border-neutral-700"
+                />
+                <p className="mt-1 text-xs text-neutral-500">
+                  Turn on the app&apos;s local server first. Change the port if you changed it there.
+                </p>
+              </div>
+            )}
+
             {providerId === CUSTOM_ID && (
               <>
                 <div>
@@ -177,7 +207,7 @@ export function AddConnectionDialog({ onClose }: AddConnectionDialogProps) {
                 htmlFor="key-input"
                 className="block text-xs font-medium text-neutral-300 mb-1"
               >
-                API key
+                {keyOptional ? "API key (optional)" : "API key"}
               </label>
               <input
                 id="key-input"
@@ -187,8 +217,8 @@ export function AddConnectionDialog({ onClose }: AddConnectionDialogProps) {
                 spellCheck={false}
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk-..."
-                required
+                placeholder={keyOptional ? "Leave empty if the server has no key" : "sk-..."}
+                required={!keyOptional}
                 className="w-full bg-neutral-950 border border-neutral-800 rounded-lg px-3 py-2 text-sm text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-neutral-700"
               />
             </div>
@@ -209,7 +239,7 @@ export function AddConnectionDialog({ onClose }: AddConnectionDialogProps) {
               </button>
               <button
                 type="submit"
-                disabled={testing || !apiKey.trim()}
+                disabled={testing || (!keyOptional && !apiKey.trim())}
                 className="px-4 py-2 text-xs font-semibold text-neutral-900 bg-neutral-100 hover:bg-white disabled:bg-neutral-800 disabled:text-neutral-600 rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 {testing ? "Testing..." : "Test and add"}

@@ -65,6 +65,14 @@ A.I.D.P supports both cloud providers (OpenAI, Anthropic, OpenRouter, Groq, Deep
    - The app never saves keys in plain-text files and never displays full keys in the UI.
 5. In the **"Choose models"** step, select which models to show in your picker and click **Save**.
 
+### LM Studio, LM Studio Bionic and Jan
+These apps run models on your computer and can share them with A.I.D.P through a local server.
+1. Turn on the app's local server: in **LM Studio**, Developer → Server Settings → Status: Running; in **LM Studio Bionic**, Settings → Local Model API → Local API Server; in **Jan**, Settings → Local API Server → Start Server (Jan needs a downloaded chat model first).
+2. Open **Models** in A.I.D.P. A server that is running shows under **Running on this computer**: click **Add**. Or click **Add a model** and choose **LM Studio**, **LM Studio Bionic** or **Jan**.
+3. Leave **API key (optional)** empty unless you set a key in that app (Jan has one under Configuration → API Key). The usual addresses are `http://127.0.0.1:1234/v1` (LM Studio), `http://127.0.0.1:1235/v1` (Bionic) and `http://127.0.0.1:1337/v1` (Jan); change the port if you changed it in the app.
+4. In **Choose models**, tick only chat models. LM Studio and Bionic also list embedding models (names like `text-embedding-...`), which can't chat.
+A connection added without a key shows **No key** on its card; use **Add a key** if you set one later.
+
 **Effort.** Each model has an **Effort** setting: Default, Low, Medium or High. It tells a model that can think how hard to think before it answers. Set it on the **Models** screen (cloud and local models) or beside the model picker in Chat and the workspace. Default leaves the choice to the provider; an Ollama model that can think still thinks by default. Higher levels use more tokens and take longer. DeepSeek treats Medium and High the same, and on Ollama models that only turn thinking on or off, Low, Medium and High all just turn thinking on. If a model refuses an effort level, the reply says "This model ignored the effort level, so it's now off for this model." and the model's select is turned off, reading "This model doesn't take an effort level." To try effort again on that model, untick it under **Choose models**, save, then tick it again and save.
 
 ### Local Models (Ollama)

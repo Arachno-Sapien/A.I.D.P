@@ -69,6 +69,66 @@ describe("AddConnectionDialog", () => {
     });
   });
 
+  it("a local server preset shows its address and needs no key", async () => {
+    vi.mocked(commands.addConnection).mockResolvedValue({
+      status: "error",
+      error: { kind: "provider", error: { kind: "offline" } },
+    });
+    render(<AddConnectionDialog onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "bionic" } });
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
+      "http://127.0.0.1:1235/v1",
+    );
+    expect(screen.getByText(/API key \(optional\)/)).toBeDefined();
+    const submit = screen.getByRole("button", { name: "Test and add" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(false);
+
+    fireEvent.click(submit);
+    await waitFor(() => {
+      expect(commands.addConnection).toHaveBeenCalledWith({
+        kind: "openaiCompat",
+        label: "LM Studio Bionic",
+        baseUrl: "http://127.0.0.1:1235/v1",
+        apiKey: "",
+      });
+    });
+  });
+
+  it("offers LM Studio and Jan with their usual addresses", () => {
+    render(<AddConnectionDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "lmstudio" } });
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
+      "http://127.0.0.1:1234/v1",
+    );
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "jan" } });
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
+      "http://127.0.0.1:1337/v1",
+    );
+  });
+
+  it("opens set to a server that was found running", () => {
+    render(
+      <AddConnectionDialog
+        onClose={vi.fn()}
+        initial={{ preset: "jan", baseUrl: "http://127.0.0.1:1337/v1" }}
+      />,
+    );
+    expect((screen.getByLabelText("Provider") as HTMLSelectElement).value).toBe("jan");
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Jan");
+    expect((screen.getByLabelText("Base URL") as HTMLInputElement).value).toBe(
+      "http://127.0.0.1:1337/v1",
+    );
+  });
+
+  it("a cloud provider still needs a key", () => {
+    render(<AddConnectionDialog onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "openai" } });
+    const submit = screen.getByRole("button", { name: "Test and add" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    expect(screen.queryByText(/optional/)).toBeNull();
+  });
+
   it("shows the error and keeps the form when the test fails", async () => {
     vi.mocked(commands.addConnection).mockResolvedValue({
       status: "error",

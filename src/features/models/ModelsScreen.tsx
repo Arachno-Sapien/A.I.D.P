@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { commands, type ModelInfo } from "../../lib/bindings";
+import { commands, type LocalServer, type ModelInfo } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { AddConnectionDialog } from "./AddConnectionDialog";
 import { ChooseModels } from "./ChooseModels";
@@ -53,6 +53,28 @@ export function ModelsScreen({
 
   const isAddingOpen = startAdding || internalAdding;
 
+  // LM Studio, Bionic or Jan running here and not yet added; checked on open and
+  // after every add, so a server just added stops being offered.
+  const [found, setFound] = useState<LocalServer[]>([]);
+  const [addingFound, setAddingFound] = useState<LocalServer | null>(null);
+  const detect = async (alive: () => boolean = () => true) => {
+    const res = await commands.detectLocalServers();
+    if (alive() && res.status === "ok") setFound(res.data);
+  };
+  useEffect(() => {
+    let alive = true;
+    void detect(() => alive);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleCloseFound = () => {
+    setAddingFound(null);
+    void refresh();
+    void detect();
+  };
+
   const handleOpenAdd = () => {
     if (onAddClick) {
       onAddClick();
@@ -66,6 +88,7 @@ export function ModelsScreen({
     onAddFinished?.();
     // The connection may already be saved (Cancel on Choose models), so show it.
     void refresh();
+    void detect();
   };
 
   const handleTest = async (id: number) => {
@@ -181,6 +204,36 @@ export function ModelsScreen({
         </div>
       )}
         <div className="space-y-6">
+          {found.length > 0 && (
+            <div className="app-raised bg-neutral-900 border border-neutral-800 rounded-xl p-4 space-y-2">
+              <h2 className="text-sm font-semibold text-white">Running on this computer</h2>
+              <ul className="space-y-2">
+                {found.map((s) => (
+                  <li key={s.baseUrl} className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0 text-xs">
+                      <span className="font-medium text-neutral-100">{s.label}</span>
+                      <span className="text-neutral-400 font-mono"> · {s.baseUrl}</span>
+                      <span className="text-neutral-400">
+                        {" · "}
+                        {s.needsKey
+                          ? "needs the key set in its server settings"
+                          : `${s.models} model${s.models === 1 ? "" : "s"}`}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Add ${s.label}`}
+                      onClick={() => setAddingFound(s)}
+                      className="shrink-0 px-3 py-1.5 text-xs font-semibold text-neutral-900 bg-neutral-100 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                    >
+                      Add
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <LocalPanel />
 
           {cloudConnections.length === 0 && !loadError ? (
@@ -199,7 +252,8 @@ export function ModelsScreen({
           ) : (
             <div className="space-y-4">
               {cloudConnections.map((c) => {
-            const maskedKey = c.keyHint ? `••••••••${c.keyHint}` : "••••••••";
+            // A local server added without a key (decision 0034) has an empty hint.
+            const maskedKey = c.keyHint ? `••••••••${c.keyHint}` : "No key";
 
             let testStatusText = "Never tested";
             if (c.lastTestedAt != null) {
@@ -393,7 +447,7 @@ export function ModelsScreen({
                     }}
                     className="px-3 py-1.5 text-xs font-medium bg-neutral-800 hover:bg-neutral-700 text-neutral-200 rounded-lg transition-colors cursor-pointer"
                   >
-                    Replace key
+                    {c.keyHint ? "Replace key" : "Add a key"}
                   </button>
                   <button
                     type="button"
@@ -419,6 +473,12 @@ export function ModelsScreen({
 
       {/* Add Connection Dialog */}
       {isAddingOpen && <AddConnectionDialog onClose={handleCloseAdd} />}
+      {addingFound && (
+        <AddConnectionDialog
+          onClose={handleCloseFound}
+          initial={{ preset: addingFound.preset, baseUrl: addingFound.baseUrl }}
+        />
+      )}
 
       {/* Choose Models Modal */}
       {chooseModelsTarget && (
