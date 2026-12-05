@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { commands, type LocalServer, type ModelInfo } from "../../lib/bindings";
+import { commands, type LocalApp, type LocalServer, type ModelInfo } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { AddConnectionDialog } from "./AddConnectionDialog";
 import { ChooseModels } from "./ChooseModels";
 import { EffortSelect } from "./EffortSelect";
 import { LocalPanel } from "./LocalPanel";
+import { StoppedApps } from "./StoppedApps";
 import { useModelsStore } from "./store";
 
 export interface ModelsScreenProps {
@@ -57,9 +58,13 @@ export function ModelsScreen({
   // after every add, so a server just added stops being offered.
   const [found, setFound] = useState<LocalServer[]>([]);
   const [addingFound, setAddingFound] = useState<LocalServer | null>(null);
+  // LM Studio or Jan installed with its server off: offered Start (decision 0035).
+  const [stopped, setStopped] = useState<LocalApp[]>([]);
   const detect = async (alive: () => boolean = () => true) => {
-    const res = await commands.detectLocalServers();
-    if (alive() && res.status === "ok") setFound(res.data);
+    const [res, off] = await Promise.all([commands.detectLocalServers(), commands.stoppedLocalApps()]);
+    if (!alive()) return;
+    if (res.status === "ok") setFound(res.data);
+    if (off.status === "ok") setStopped(off.data);
   };
   useEffect(() => {
     let alive = true;
@@ -233,6 +238,8 @@ export function ModelsScreen({
               </ul>
             </div>
           )}
+
+          <StoppedApps apps={stopped} onChanged={() => void detect()} />
 
           <LocalPanel />
 

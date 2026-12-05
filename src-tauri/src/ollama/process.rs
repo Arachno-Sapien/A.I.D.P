@@ -53,7 +53,7 @@ fn first_in(dirs: impl IntoIterator<Item = PathBuf>, exe: &str) -> Option<PathBu
 /// Starts `cmd` and waits for it on a thread of its own, so a process that exits
 /// while the app runs is not left as a zombie on macOS and Linux. The wait never
 /// kills it: `ollama serve` still outlives the app. Returns its process ID.
-fn spawn_reaped(cmd: &mut std::process::Command) -> std::io::Result<u32> {
+pub(crate) fn spawn_reaped(cmd: &mut std::process::Command) -> std::io::Result<u32> {
     let mut child = cmd.spawn()?;
     let pid = child.id();
     std::thread::spawn(move || {

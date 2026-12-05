@@ -21,5 +21,7 @@ export function appErrorText(e: AppError): string {
       return e.message;
     case "update":
       return e.message;
+    case "localApp":
+      return e.message;
   }
 }

@@ -5,6 +5,7 @@ pub mod connections;
 pub mod db;
 pub mod gateway;
 pub mod history;
+pub mod local_apps;
 pub mod login_path;
 pub mod mcp;
 pub mod ollama;
@@ -51,6 +52,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::connections::set_model_vision,
         commands::connections::set_model_effort,
         commands::connections::detect_local_servers,
+        commands::connections::stopped_local_apps,
+        commands::connections::start_local_app,
         commands::chat::send_message,
         commands::chat::stop_reply,
         commands::workspace::open_folder,

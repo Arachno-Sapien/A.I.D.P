@@ -7,6 +7,7 @@ use crate::gateway::{
     provider, ChatEvent, ChatMessage, ChatRequest, ConnectionKind, Effort, EffortSupport, ImageInput, LocalOptions,
     ModelInfo, ModelProvider, ProviderError, Usage,
 };
+use crate::local_apps::LocalApp;
 use crate::ollama::{local_num_ctx, valid_model_name, LocalModelView, Ollama};
 use crate::secrets::{key_hint, SecretError, SecretStore};
 use rusqlite::{Connection, OptionalExtension};
@@ -277,6 +278,8 @@ pub enum AppError {
     Storage { message: String },
     Ollama { message: String },
     Update { message: String },
+    /// LM Studio or Jan couldn't be started (decision 0035).
+    LocalApp { message: String },
 }
 
 impl From<rusqlite::Error> for AppError {
@@ -472,6 +475,25 @@ impl Services {
             .into_iter()
             .flatten()
             .collect()
+    }
+
+    /// The apps among `installed` whose server answers at none of their
+    /// `candidates` (decision 0035). Added connections are checked too, so Start
+    /// stays on offer for a server added earlier and now off.
+    pub async fn stopped_local_apps(
+        &self,
+        installed: &[LocalApp],
+        candidates: &[LocalCandidate<'_>],
+    ) -> Vec<LocalApp> {
+        let checks = installed.iter().map(|app| async move {
+            let probes = candidates
+                .iter()
+                .filter(|c| app.presets().contains(&c.preset))
+                .map(|c| probe_local_server(&self.http, c));
+            let answered = futures_util::future::join_all(probes).await.iter().any(Option::is_some);
+            (!answered).then_some(*app)
+        });
+        futures_util::future::join_all(checks).await.into_iter().flatten().collect()
     }
 
     pub fn list_connections(&self) -> Result<Vec<ConnectionView>, AppError> {

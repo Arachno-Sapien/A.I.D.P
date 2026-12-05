@@ -3,6 +3,7 @@ use crate::connections::{
     LOCAL_SERVERS,
 };
 use crate::gateway::{Effort, ModelInfo};
+use crate::local_apps::{self, LocalApp};
 use tauri::State;
 
 #[tauri::command]
@@ -16,6 +17,26 @@ pub fn list_connections(services: State<'_, Services>) -> Result<Vec<ConnectionV
 #[specta::specta]
 pub async fn detect_local_servers(services: State<'_, Services>) -> Result<Vec<LocalServer>, AppError> {
     Ok(services.detect_local_servers(&LOCAL_SERVERS).await)
+}
+
+/// LM Studio or Jan installed here with its server off (decision 0035).
+#[tauri::command]
+#[specta::specta]
+pub async fn stopped_local_apps(services: State<'_, Services>) -> Result<Vec<LocalApp>, AppError> {
+    let installed: Vec<LocalApp> = LocalApp::ALL.into_iter().filter(|a| local_apps::find(*a).is_some()).collect();
+    Ok(services.stopped_local_apps(&installed, &LOCAL_SERVERS).await)
+}
+
+/// LM Studio: runs `lms server start`. Jan: opens the app.
+#[tauri::command]
+#[specta::specta]
+pub async fn start_local_app(app: LocalApp) -> Result<(), AppError> {
+    let program = local_apps::find(app).ok_or_else(|| AppError::LocalApp {
+        message: format!("{} isn't installed.", app.label()),
+    })?;
+    local_apps::start(app, &program)
+        .await
+        .map_err(|message| AppError::LocalApp { message })
 }
 
 #[tauri::command]

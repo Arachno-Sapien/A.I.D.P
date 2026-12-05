@@ -179,6 +179,7 @@ src-tauri/
     tools/                 tool definitions, tool-call loop, approvals, commands, PTY (M4)
     mcp/                   MCP client, server processes, tool names (M6)
     connections.rs         connection and model orchestration service
+    local_apps.rs          find LM Studio and Jan, start LM Studio's server, open Jan (decision 0035)
     updates.rs             update state and checks; the plugin is driven from commands/updates.rs
     login_path.rs          PATH from the login shell on macOS and Linux (called first in main.rs)
     secrets.rs             keychain wrapper, the ONLY file that touches keys

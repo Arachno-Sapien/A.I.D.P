@@ -4,6 +4,7 @@ mod common;
 
 use aidp_lib::connections::{AppError, LocalCandidate, LocalServer, NewConnection, Services};
 use aidp_lib::db;
+use aidp_lib::local_apps::LocalApp;
 use aidp_lib::gateway::{
     ChatMessage, ConnectionKind, Effort, EffortSupport, ModelInfo, ProviderError, Role, Usage,
 };
@@ -757,6 +758,63 @@ async fn detect_skips_a_server_already_added() {
 
     let candidates = [LocalCandidate { preset: "lmstudio", label: "LM Studio", base_url: &url_127 }];
     assert_eq!(services.detect_local_servers(&candidates).await, vec![]);
+}
+
+/// An installed app is stopped when none of its addresses answer. A 401 means
+/// running (a key is set), and a server already added as a connection is still
+/// checked, so Start stays on offer while it is off.
+#[tokio::test]
+async fn stopped_lists_installed_apps_whose_server_is_down() {
+    let wants_key = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&wants_key)
+        .await;
+    let jan = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": [{"id": "m"}]})))
+        .mount(&jan)
+        .await;
+    let lm_url = format!("{}/v1", wants_key.uri());
+    let jan_url = format!("{}/v1", jan.uri());
+
+    let services = create_services(Arc::new(MemoryStore::default()));
+    services
+        .add_connection(NewConnection {
+            kind: ConnectionKind::OpenaiCompat,
+            label: "Jan".to_string(),
+            base_url: jan_url.clone(),
+            api_key: String::new(),
+        })
+        .await
+        .unwrap();
+    jan.reset().await; // added, then its server stops answering
+
+    let candidates = [
+        LocalCandidate { preset: "lmstudio", label: "LM Studio", base_url: &lm_url },
+        LocalCandidate { preset: "bionic", label: "LM Studio Bionic", base_url: "http://127.0.0.1:9/v1" },
+        LocalCandidate { preset: "jan", label: "Jan", base_url: &jan_url },
+    ];
+    let both = [LocalApp::LmStudio, LocalApp::Jan];
+    assert_eq!(services.stopped_local_apps(&both, &candidates).await, vec![LocalApp::Jan]);
+    assert_eq!(services.stopped_local_apps(&[LocalApp::LmStudio], &candidates).await, vec![]);
+}
+
+/// Live: LM Studio's server is off, Start runs the real `lms server start`, and
+/// it answers again; never in CI.
+/// Run: lms server stop, then cargo test --test connections live_start -- --ignored --nocapture
+#[tokio::test]
+#[ignore = "needs LM Studio or Bionic installed, with its server stopped"]
+async fn live_start_lm_studio_server() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let servers = &aidp_lib::connections::LOCAL_SERVERS;
+    let lms = aidp_lib::local_apps::find(LocalApp::LmStudio).expect("install LM Studio or Bionic");
+    let lm = [LocalApp::LmStudio];
+    assert_eq!(services.stopped_local_apps(&lm, servers).await, lm, "run `lms server stop` first");
+    aidp_lib::local_apps::start(LocalApp::LmStudio, &lms).await.unwrap();
+    assert_eq!(services.stopped_local_apps(&lm, servers).await, vec![]);
 }
 
 /// Live check against whatever runs on this computer; never in CI.

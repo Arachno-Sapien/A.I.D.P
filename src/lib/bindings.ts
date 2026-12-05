@@ -17,6 +17,10 @@ export const commands = {
 	setModelEffort: (connectionId: number, modelId: string, effort: Effort | null) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_model_effort", { connectionId, modelId, effort })),
 	/**  LM Studio, LM Studio Bionic or Jan running on this computer and not yet added. */
 	detectLocalServers: () => typedError<LocalServer[], AppError_Serialize>(__TAURI_INVOKE("detect_local_servers")),
+	/**  LM Studio or Jan installed here with its server off (decision 0035). */
+	stoppedLocalApps: () => typedError<LocalApp[], AppError_Serialize>(__TAURI_INVOKE("stopped_local_apps")),
+	/**  LM Studio: runs `lms server start`. Jan: opens the app. */
+	startLocalApp: (app: LocalApp) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("start_local_app", { app })),
 	sendMessage: (surface: ChatSurface, connectionId: number, modelId: string, messages: ChatInput_Deserialize[], onEvent: Channel<ChatEvent_Deserialize>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("send_message", { surface, connectionId, modelId, messages, onEvent })),
 	stopReply: (surface: ChatSurface) => __TAURI_INVOKE<void>("stop_reply", { surface }),
 	openFolder: () => typedError<WorkspaceInfo | null, WorkspaceError>(__TAURI_INVOKE("open_folder")),
@@ -131,9 +135,13 @@ export type AllowedCommand = {
 
 export type AppError = AppError_Serialize | AppError_Deserialize;
 
-export type AppError_Deserialize = { kind: "provider"; error: ProviderError_Deserialize } | { kind: "notFound" } | { kind: "keyMissing" } | { kind: "invalidInput"; message: string } | { kind: "insecureUrl"; url: string } | { kind: "keychain"; message: string } | { kind: "storage"; message: string } | { kind: "ollama"; message: string } | { kind: "update"; message: string };
+export type AppError_Deserialize = { kind: "provider"; error: ProviderError_Deserialize } | { kind: "notFound" } | { kind: "keyMissing" } | { kind: "invalidInput"; message: string } | { kind: "insecureUrl"; url: string } | { kind: "keychain"; message: string } | { kind: "storage"; message: string } | { kind: "ollama"; message: string } | { kind: "update"; message: string } | 
+/**  LM Studio or Jan couldn't be started (decision 0035). */
+{ kind: "localApp"; message: string };
 
-export type AppError_Serialize = { kind: "provider"; error: ProviderError_Serialize } | { kind: "notFound" } | { kind: "keyMissing" } | { kind: "invalidInput"; message: string } | { kind: "insecureUrl"; url: string } | { kind: "keychain"; message: string } | { kind: "storage"; message: string } | { kind: "ollama"; message: string } | { kind: "update"; message: string };
+export type AppError_Serialize = { kind: "provider"; error: ProviderError_Serialize } | { kind: "notFound" } | { kind: "keyMissing" } | { kind: "invalidInput"; message: string } | { kind: "insecureUrl"; url: string } | { kind: "keychain"; message: string } | { kind: "storage"; message: string } | { kind: "ollama"; message: string } | { kind: "update"; message: string } | 
+/**  LM Studio or Jan couldn't be started (decision 0035). */
+{ kind: "localApp"; message: string };
 
 export type AppSettings = {
 	theme: Theme,
@@ -339,6 +347,8 @@ export type LoadedModel = {
 	vramMb: number,
 	expiresAt: string,
 };
+
+export type LocalApp = "lmStudio" | "jan";
 
 export type LocalModelView = LocalModelView_Serialize | LocalModelView_Deserialize;
 

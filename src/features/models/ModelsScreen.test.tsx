@@ -17,6 +17,8 @@ vi.mock("../../lib/bindings", () => ({
     setModelEffort: vi.fn(),
     addConnection: vi.fn(),
     detectLocalServers: vi.fn(),
+    stoppedLocalApps: vi.fn(),
+    startLocalApp: vi.fn(),
   },
 }));
 
@@ -39,6 +41,19 @@ describe("ModelsScreen", () => {
     vi.clearAllMocks();
     useModelsStore.setState({ loadError: null });
     vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
+    vi.mocked(commands.stoppedLocalApps).mockResolvedValue({ status: "ok", data: [] });
+  });
+
+  it("offers Start for LM Studio installed with its server off, then checks again", async () => {
+    vi.mocked(commands.stoppedLocalApps).mockResolvedValue({ status: "ok", data: ["lmStudio"] });
+    vi.mocked(commands.startLocalApp).mockResolvedValue({ status: "ok", data: null });
+    render(<ModelsScreen />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Start" }));
+
+    expect(commands.startLocalApp).toHaveBeenCalledWith("lmStudio");
+    await waitFor(() => expect(commands.stoppedLocalApps).toHaveBeenCalledTimes(2));
+    expect(commands.detectLocalServers).toHaveBeenCalledTimes(2);
   });
 
   afterEach(() => {
