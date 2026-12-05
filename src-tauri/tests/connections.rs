@@ -1053,6 +1053,19 @@ async fn sync_leaves_out_embedding_models() {
     assert_eq!(ids, ["old:1b", "qwen3:8b"]);
 }
 
+/// Live check against the Ollama on this computer; never in CI.
+/// Run: cargo test --test connections live_sync -- --ignored --nocapture
+#[tokio::test]
+#[ignore = "needs Ollama running with all-minilm pulled"]
+async fn live_sync_leaves_out_ollama_embedding_models() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+    services.sync_local_models().await.unwrap();
+    let ids: Vec<String> = services.chat_models().unwrap().into_iter().map(|m| m.model_id).collect();
+    println!("picker: {ids:#?}");
+    assert!(!ids.is_empty(), "pull a chat model too");
+    assert!(ids.iter().all(|id| !id.starts_with("all-minilm")));
+}
+
 #[tokio::test]
 async fn sync_keeps_default_and_num_ctx() {
     let server = MockServer::start().await;
