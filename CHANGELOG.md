@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.13] - 2026-12-05
+
 ### Added
 - **Start LM Studio and Jan from the Models screen:** when LM Studio, LM Studio Bionic or Jan is installed but its local server is off, a **Stopped** card appears. **Start** turns on LM Studio's server (through its `lms` tool); **Open Jan** opens Jan and shows where to start its server, with **Check again**.
 
