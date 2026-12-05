@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Model lists leave out embedding models:** embedding and reranking models (such as `text-embedding-...`, `sentence-transformer`, `...-reranker`), which can't chat, no longer appear when adding or choosing models from LM Studio, LM Studio Bionic, Jan, OpenAI or any OpenAI-compatible server.
+
 ## [0.1.0-rc.10] - 2026-12-04
 
 ### Added

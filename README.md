@@ -6,6 +6,8 @@
 
 <p align="center"><strong>AI Integrated Development Platform</strong></p>
 
+<p align="center"><a href="https://simfoni-1vl.pages.dev/">Website</a></p>
+
 A.I.D.P, short for AI Integrated Development Platform, is a desktop app for working with AI models from one place. You connect cloud providers with your own API keys, add local models through Ollama, and pick whichever one you want for each conversation. Everything runs on your own computer. There's no server and no account, and nothing to pay for beyond what your providers charge.
 
 "Integrated" is the point of the name: the models and the tools you write code with sit in the same window. The main goal is the coding workspace. Open a project folder, work on it with an AI that can see your code, and let it change files or run commands only when you say so. It runs on top of the chat layer, so chat came first. A practice area for programming problems is planned after v0.1.

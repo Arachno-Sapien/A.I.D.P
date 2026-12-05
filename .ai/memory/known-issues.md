@@ -4,8 +4,9 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
+- **2026-12-05 · Bionic answers `/v1/models` empty right after `lms server start`.** For about a second its model index isn't ready; the live tests then find no model. Wait a moment and retry before suspecting code.
 - **2026-12-04 · Vitest can fail with every test passing.** An unhandled error (here `commands.detectLocalServers is not a function` because `src/App.test.tsx` renders the Models screen with its own bindings mock) prints "Unhandled Errors" and exits 1 while the summary says all tests passed. A gate that greps only the "Tests" line misses it and CI goes red. Check each gate command's exit code; when a screen calls a new command on open, add it to every bindings mock that renders that screen (`App.test.tsx` too).
-- **2026-12-04 · The repo moved to `A.I.D.P/app`.** `C:/Users/SYED/Documents/Junaid/A.I.D.P` now holds `app/` (this repo) and `site/` (a two-file website, not in git). Run git and the gate from `app/`.
+- **2026-12-04 · The repo moved to `A.I.D.P/app`.** `C:/Users/SYED/Documents/Junaid/A.I.D.P` holds `app/` (this repo) and a leftover `site/` copy. The website now lives in its own repo, deployed on Cloudflare Pages at https://simfoni-1vl.pages.dev/, so edit the site there, not in `site/`. Run git and the gate from `app/`.
 - **2026-12-04 · LM Studio Bionic serves on 127.0.0.1:1235, not 1234.** Its settings file is `~/.lmstudio/apps/bionic/.internal/http-server-config.json`; `~/.lmstudio/bin/lms.exe server start` uses it when classic LM Studio isn't installed. `/v1/models` also lists embedding models; LM Studio's own `/api/v1/models` marks them `"type": "embedding"`.
 - **2026-12-04 · `ollama list` starts the Ollama app** when it isn't running (it printed "starting Ollama"). Check `netstat` for 11434 instead when you only want to know whether it runs.
 - **2026-12-04 · Jan's Local API Server won't start without a chat model,** and it keeps its port and key out of `%APPDATA%/Jan/*.json`. Defaults per its docs: `127.0.0.1:1337`, prefix `/v1`, key optional (Bearer when set).

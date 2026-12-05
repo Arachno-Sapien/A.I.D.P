@@ -1226,3 +1226,25 @@ async fn openai_thinking_used_the_whole_reply() {
         .unwrap();
     assert_eq!(deltas(&events), vec!["par"]);
 }
+
+/// Embedding and reranking models can't chat, so they never reach the model list:
+/// LM Studio, Bionic and Jan list them beside chat models, and so does OpenAI.
+#[tokio::test]
+async fn list_models_leaves_out_embedding_models() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": [
+            {"id": "qwen/qwen3-0.6b"},
+            {"id": "text-embedding-nomic-embed-text-v1.5"},
+            {"id": "sentence-transformer-mini"},
+            {"id": "jina-reranker-v2"},
+            {"id": "text-embedding-3-small"},
+            {"id": "plain-name", "type": "embeddings"},
+            {"id": "gpt-4o"}
+        ]})))
+        .mount(&server)
+        .await;
+    let ids: Vec<String> = provider(&server).list_models().await.unwrap().into_iter().map(|m| m.id).collect();
+    assert_eq!(ids, vec!["gpt-4o".to_string(), "qwen/qwen3-0.6b".to_string()]);
+}

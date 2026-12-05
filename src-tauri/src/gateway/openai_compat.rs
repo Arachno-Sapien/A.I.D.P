@@ -176,6 +176,17 @@ impl ModelProvider for OpenAiCompat {
             name: Option<String>,
             context_length: Option<u32>,
             supported_parameters: Option<Vec<String>>,
+            /// Some servers say what a model is for ("embeddings", "llm").
+            #[serde(rename = "type")]
+            kind: Option<String>,
+        }
+
+        /// Embedding and reranking models can't chat (LM Studio, Bionic, Jan and
+        /// OpenAI list them beside chat models), so they stay out of the list.
+        fn is_embedding(id: &str, kind: Option<&str>) -> bool {
+            let id = id.to_ascii_lowercase();
+            kind.is_some_and(|k| k.to_ascii_lowercase().starts_with("embed"))
+                || ["embed", "sentence-transformer", "rerank"].iter().any(|w| id.contains(w))
         }
 
         #[derive(Deserialize)]
@@ -198,6 +209,9 @@ impl ModelProvider for OpenAiCompat {
             .into_iter()
             .filter_map(|m| {
                 let id = m.id?;
+                if is_embedding(&id, m.kind.as_deref()) {
+                    return None;
+                }
                 let display_name = m.name.unwrap_or_else(|| id.clone());
                 let supports_tools = m
                     .supported_parameters
