@@ -116,6 +116,7 @@ Effort tells a model that can "think" how hard to think before it answers.
    - Models loaded in RAM show their active memory footprint. Click **"Free memory"** to unload them immediately.
    - Adjust the context length dropdown per model (`2048`, `4096`, `8192`, `16384`, `32768`).
    - Click **"Delete"** to delete a model from disk with inline confirmation.
+   - Embedding models (such as `nomic-embed-text`) are listed here so you can delete them, but they can't chat, so they stay out of the model picker.
 
 ---
 
@@ -225,5 +226,5 @@ Open the **Settings** tab in the top navigation:
 | **Browser checks gets `ERR_CONNECTION_REFUSED`.** | The page's server isn't running. A server started with an ordinary command stops when that command ends. | Ask the agent to start it with **Start server** (it keeps running in a terminal tab), or start it yourself in the terminal and give the agent its address. |
 | **LM Studio, Bionic or Jan isn't under "Running on this computer".** | The app's local server is off, or it has no chat model yet. | Download a chat model in that app, turn on its local server (see [LM Studio, LM Studio Bionic and Jan](#lm-studio-lm-studio-bionic-and-jan)), then open **Models** again. If you changed its port, add it with **Add a model** and type the address. |
 | **A found server "needs the key set in its server settings".** | You set an API key in that app (for example Jan → Configuration → API Key). | Click **Add** and paste that same key, or clear the key in the app. |
-| **A local model answers with an error at once.** | It's an embedding model, which can't chat. LM Studio, Bionic and Jan's are left out automatically, but an Ollama one (such as `nomic-embed-text`) can still show. | Pick a chat model instead, or delete the embedding model on the Ollama panel if you don't need it. |
+| **A local model answers with an error at once.** | It's an embedding model, which can't chat. These are left out of the picker automatically, but an older Ollama doesn't say which models embed, so one (such as `nomic-embed-text`) can still show. | Pick a chat model instead, or delete the embedding model on the Ollama panel if you don't need it. |
 | **"The server did not answer in time."** | An outside tool server hung past its timeout. | Check the server command with **Test** in Settings, or press **Stop** in the agent panel and try again. |

@@ -1018,6 +1018,42 @@ async fn sync_reads_tools_and_context() {
 }
 
 #[tokio::test]
+async fn sync_leaves_out_embedding_models() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/tags"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "models": [
+                {"name": "qwen3:8b", "size": 1_000_000, "details": {}},
+                {"name": "nomic-embed-text:latest", "size": 1_000_000, "details": {}},
+                {"name": "old:1b", "size": 1_000_000, "details": {}}
+            ]
+        })))
+        .mount(&server)
+        .await;
+    for (model, caps) in [
+        ("qwen3:8b", json!({"capabilities": ["completion", "tools"]})),
+        ("nomic-embed-text:latest", json!({"capabilities": ["embedding"]})),
+        // An older Ollama sends no capabilities: unknown, so it stays.
+        ("old:1b", json!({})),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/api/show"))
+            .and(wiremock::matchers::body_json(json!({"model": model})))
+            .respond_with(ResponseTemplate::new(200).set_body_json(caps))
+            .mount(&server)
+            .await;
+    }
+
+    let services = create_services(Arc::new(MemoryStore::default())).with_ollama_url(server.uri());
+    services.sync_local_models().await.unwrap();
+
+    let mut ids: Vec<String> = services.chat_models().unwrap().into_iter().map(|m| m.model_id).collect();
+    ids.sort();
+    assert_eq!(ids, ["old:1b", "qwen3:8b"]);
+}
+
+#[tokio::test]
 async fn sync_keeps_default_and_num_ctx() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

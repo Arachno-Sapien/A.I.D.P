@@ -87,6 +87,8 @@ pub struct ModelDetails {
     pub context_length: Option<u32>,
     /// None when Ollama doesn't say.
     pub effort_support: Option<EffortSupport>,
+    /// Makes embeddings but can't chat; false when Ollama doesn't say.
+    pub embedding_only: bool,
 }
 
 /// Reads whether a model takes a thinking level from an `/api/show` reply.
@@ -280,6 +282,7 @@ impl Ollama {
             supports_vision,
             context_length,
             effort_support: ollama_effort_support(&val, name),
+            embedding_only: has("embedding") == Some(true) && has("completion") == Some(false),
         })
     }
 

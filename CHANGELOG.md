@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Ollama embedding models stay out of the model picker:** models Ollama marks as embedding-only (such as `nomic-embed-text`), which can't chat, are no longer offered in Chat or the workspace. They still show on the Ollama panel so you can delete them.
+
 ## [0.1.0-rc.11] - 2026-12-05
 
 ### Changed

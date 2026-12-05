@@ -799,6 +799,9 @@ impl Services {
         let mut vision = Vec::with_capacity(tags.len());
         for tag in tags {
             let details = ollama.show(&tag.name).await.ok();
+            if details.as_ref().is_some_and(|d| d.embedding_only) {
+                continue; // can't chat, so it stays out of the picker
+            }
             let (supports_tools, context_window, effort_support) = match &details {
                 Some(d) => (
                     Some(d.supports_tools),
