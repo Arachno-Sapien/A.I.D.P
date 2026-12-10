@@ -4,10 +4,12 @@ import { useShallow } from "zustand/react/shallow";
 import { PanelLeft } from "lucide-react";
 import { Composer } from "./Composer";
 import { ConversationList, LIST_MIN, LIST_WIDTH } from "./ConversationList";
+import { HyperToggle, useHyper } from "./HyperToggle";
 import { MessageList } from "./MessageList";
 import { ModelPicker } from "./ModelPicker";
 import { Splitter } from "../workspace/Splitter";
-import { useChatStore } from "./store";
+import { ToolStepView } from "../workspace/ToolStepView";
+import { useChatStore, type ToolStep } from "./store";
 import { useModelsStore } from "../models/store";
 
 export const CHAT_MIN = 360;
@@ -56,6 +58,7 @@ export function ChatScreen({
       })),
     );
   const streaming = useChatStore((s) => s.streaming);
+  const hyper = useHyper(useChatStore);
 
   const cloudConnections = connections.filter((c) => c.kind !== "ollama");
   const isOllamaRunning = ollama?.state === "running";
@@ -97,7 +100,9 @@ export function ChatScreen({
             <PanelLeft size={16} aria-hidden="true" />
           </button>
         }
-      />
+      >
+        <HyperToggle store={useChatStore} />
+      </ModelPicker>
 
       <div ref={rowRef} className="flex-1 flex flex-row min-h-0">
         {listOpen && (
@@ -192,12 +197,16 @@ export function ChatScreen({
             store={useChatStore}
             onSend={(text) => {
               if (selected) {
-                void useChatStore.getState().send(text, selected);
+                const chat = useChatStore.getState();
+                void (hyper
+                  ? chat.send(text, selected, { agent: true, hyper: true })
+                  : chat.send(text, selected));
               }
             }}
             onStop={() => void useChatStore.getState().stop()}
             streaming={streaming}
             disabled={!selected}
+            placeholder={hyper ? "Give Hyper Mode a task…" : undefined}
           />
         </div>
       </div>
@@ -208,5 +217,10 @@ export function ChatScreen({
 // Only the messages re-render on each streamed chunk.
 function ChatMessages() {
   const messages = useChatStore((s) => s.messages);
-  return <MessageList messages={messages} />;
+  return <MessageList messages={messages} renderStep={renderStep} />;
+}
+
+// Outside the component, so it is the same on every render (see MessageItem).
+function renderStep(step: ToolStep) {
+  return <ToolStepView step={step} inChat onAnswer={useChatStore.getState().answer} />;
 }

@@ -19,6 +19,7 @@ A guide to using **A.I.D.P** on your computer: connecting AI models, chatting wi
 | Make a model think harder or faster | [Effort](#effort) |
 | Attach a picture, file or PDF | [Chat Screen](#chat-screen) |
 | Let the AI run my tests or check my web page | [Autonomous Agent Tools](#5-autonomous-agent-tools) |
+| Let the AI do a whole task by itself, installs included | [Hyper Mode](#hyper-mode) |
 | Change the theme or default model | [Settings](#6-settings) |
 | Fix an error message | [Troubleshooting](#7-troubleshooting) |
 
@@ -182,6 +183,22 @@ With Agent turned on, the model can iteratively explore your project:
 - **Command inspection:** Command cards display the exact command string and working directory. Commands with hidden characters, control characters, or unprintable unicode are refused before presentation.
 - **The `.git` folder is off limits:** Tools cannot read, modify, or create files inside `.git`.
 - **Hard timeouts & process cleanup:** Model commands run with a 120-second timeout. Clicking **Stop** kills the entire spawned process tree cleanly.
+
+### Hyper Mode
+
+Hyper Mode lets the AI carry out a whole task by itself: it runs commands, installs programs, starts servers and changes files without stopping to ask. It works in **Chat** and in **Workspace**, with any model that can use tools.
+
+1. Click **Hyper Mode** at the top of Chat or of the AI panel, read the question, and click **Turn on**. The switch turns yellow.
+2. Say what you want done, for example *"Install Node.js and check that it works"* or *"Sort the PDFs in my Downloads folder into folders by year"*.
+3. Watch the steps as they run. **Stop** ends the task at any time.
+
+It stays on until you click it again or close the app (in Workspace, also until you open another folder).
+
+- **Where it works:** in Chat it starts in your home folder; in Workspace, in the folder you opened. Its commands can reach the rest of your computer. Windows may still show its own administrator prompt for an install: that click is yours.
+- **What still asks:** steps that look risky, such as deleting, ending programs, changing system settings, sending or publishing something, or reading a secret file. Outside tools keep their own **Run without asking** setting.
+- **The risk:** the check for risky steps goes by names and can't catch everything, and nothing walls the AI in. A web page or file it reads could trick it into doing harm. Keep a backup of what matters, use a model you trust, and don't leave it on when you don't need it.
+- **Undo:** in Workspace you get the list of changed files to **Keep** or **Undo** when it finishes. In Chat there is no undo.
+- **Cost:** a long task sends many messages to the model, so it uses many more tokens than chatting.
 
 ### Outside tools & Browser checks
 

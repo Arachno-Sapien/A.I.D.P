@@ -106,14 +106,16 @@ describe("generated IPC bindings", () => {
     });
   });
 
-  it("runAgent sends connectionId, modelId, messages, options, onEvent", async () => {
+  it("runAgent sends surface, connectionId, modelId, messages, options, onEvent", async () => {
     const channel = new Channel();
-    await commands.runAgent(1, "model-x", [], { reviewAtEnd: true, runCommands: false }, channel);
+    const options = { reviewAtEnd: true, runCommands: false, hyper: false };
+    await commands.runAgent("workspace", 1, "model-x", [], options, channel);
     expect(invoke).toHaveBeenCalledWith("run_agent", {
+      surface: "workspace",
       connectionId: 1,
       modelId: "model-x",
       messages: [],
-      options: { reviewAtEnd: true, runCommands: false },
+      options,
       onEvent: channel,
     });
   });

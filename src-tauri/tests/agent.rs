@@ -144,6 +144,7 @@ async fn outside_path_is_refused_and_never_sent() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -238,6 +239,7 @@ async fn denied_command_never_runs() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -328,6 +330,7 @@ async fn approved_command_runs() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -407,6 +410,7 @@ async fn run_commands_without_asking_skips_the_card() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
             run_commands: true,
             command_allowed: &|_| false,
             vision: false,
@@ -461,6 +465,7 @@ async fn timed_out_command_reports_its_real_limit() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: true,
         command_allowed: &|_| false,
         vision: false,
@@ -517,6 +522,7 @@ async fn allowed_command_skips_the_card() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
             run_commands: false,
             command_allowed: &|c| c == "echo hi",
             vision: false,
@@ -588,6 +594,7 @@ async fn allowed_command_asks_with_review_at_end() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: true,
+            hyper: None,
             run_commands: false,
             command_allowed: &|_| true,
             vision: false,
@@ -650,6 +657,7 @@ async fn start_server_returns_its_number() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
             run_commands: true,
             command_allowed: &|_| false,
             vision: false,
@@ -719,6 +727,7 @@ async fn secret_file_is_never_sent() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -786,6 +795,7 @@ async fn instructions_in_files_never_skip_approval() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -868,6 +878,7 @@ async fn edit_waits_for_accept() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -951,6 +962,7 @@ async fn edit_waits_for_accept() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1034,6 +1046,7 @@ async fn stop_while_waiting() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1114,6 +1127,7 @@ async fn every_call_gets_one_result() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1191,6 +1205,7 @@ async fn step_limit() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1258,6 +1273,7 @@ async fn small_context_cuts_reads() {
         local: Default::default(),
         text_limit: 1000,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1329,6 +1345,7 @@ async fn mcp_call_waits_for_approval_and_returns_text() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1465,6 +1482,7 @@ async fn run_without_asking_server_skips_the_card() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1543,6 +1561,7 @@ async fn declined_mcp_call_is_not_sent() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1629,6 +1648,7 @@ async fn stop_during_mcp_call() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1716,6 +1736,7 @@ async fn unknown_mcp_tool_is_never_put_to_the_user() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1779,6 +1800,7 @@ async fn mcp_names_without_access_are_unknown() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1847,6 +1869,7 @@ async fn start_failure_shows_and_run_continues() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1919,6 +1942,7 @@ async fn disabled_server_is_not_started() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -1983,6 +2007,7 @@ async fn mcp_result_is_cut() {
             local: Default::default(),
             text_limit: 50,
             review_at_end: false,
+            hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -2072,6 +2097,7 @@ async fn review_at_end_writes_edits_without_asking() {
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: true,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -2144,6 +2170,7 @@ async fn review_at_end_still_asks_for_commands() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: true,
+            hyper: None,
             run_commands: false,
             command_allowed: &|_| false,
             vision: false,
@@ -2207,6 +2234,7 @@ async fn screenshot_run(vision: bool) -> (Vec<ChatEvent>, Vec<serde_json::Value>
         local: Default::default(),
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         servers: None,
@@ -2330,6 +2358,7 @@ async fn steps_share_the_conversation() {
             local: Default::default(),
             text_limit: aidp_lib::tools::READ_LIMIT,
             review_at_end: false,
+            hyper: None,
             run_commands: false,
             command_allowed: &|_| false,
             vision: true,
@@ -2417,6 +2446,7 @@ async fn run_effort_probe(
         },
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
+        hyper: None,
         run_commands: false,
         command_allowed: &|_| false,
         vision: false,
@@ -2440,4 +2470,198 @@ async fn a_refused_effort_is_not_resent_in_later_steps() {
     let (seen, usage) = run_effort_probe(false).await;
     assert_eq!(seen, vec![Some(High), Some(High)]);
     assert!(!usage.effort_ignored);
+}
+
+/// A Hyper Mode run (decision 0036) whose home folder is `root`. Every step that asks
+/// is declined.
+async fn hyper_run(
+    server: &MockServer,
+    root: &std::path::Path,
+    history_limit: usize,
+) -> (Result<aidp_lib::gateway::Usage, ProviderError>, Vec<ChatEvent>, Vec<serde_json::Value>) {
+    let p = make_provider(server);
+    let (channel, events) = capture();
+    let approvals = Approvals::new();
+    let run = run(AgentRun {
+        provider: &p,
+        model: "test-model".into(),
+        messages: vec![ChatMessage {
+            role: Role::User,
+            content: "Do it all".into(),
+        }],
+        root: root.to_path_buf(),
+        approvals: &approvals,
+        out: channel,
+        cancel: CancellationToken::new(),
+        command_timeout: Duration::from_secs(20),
+        local: Default::default(),
+        text_limit: aidp_lib::tools::READ_LIMIT,
+        review_at_end: false,
+        hyper: Some(aidp_lib::tools::agent::Hyper {
+            home: fs::canonicalize(root).unwrap(),
+            history_limit,
+        }),
+        run_commands: false,
+        command_allowed: &|_| false,
+        vision: false,
+        servers: None,
+        mcp: None,
+    });
+    let decline = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            for ev in events.lock().unwrap().iter() {
+                if let ChatEvent::ToolCall { id, needs_answer: true, .. } = ev {
+                    approvals.answer(*id, false);
+                }
+            }
+        }
+    };
+    let result = tokio::select! {
+        r = run => r,
+        () = decline => unreachable!(),
+    };
+    let requests = server.received_requests().await.unwrap();
+    let bodies = requests.iter().map(|r| r.body_json().unwrap()).collect();
+    let events = events.lock().unwrap().clone();
+    (result, events, bodies)
+}
+
+fn asked(events: &[ChatEvent]) -> Vec<bool> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            ChatEvent::ToolCall { needs_answer, .. } => Some(*needs_answer),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn hyper_mode_runs_and_writes_without_asking() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    fs::write(root.join("page.txt"), "old").unwrap();
+
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "run_command", json!({"command": "echo hi > made.txt"})),
+                ("c2", "create_file", json!({"path": "site/index.html", "text": "<p>hi</p>"})),
+                ("c3", "edit_file", json!({"path": "page.txt", "old_text": "old", "new_text": "new"})),
+            ]),
+            sse_text("Done."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, bodies) = hyper_run(&server, &root, 100_000).await;
+
+    assert!(result.is_ok());
+    assert_eq!(asked(&events), [false, false, false]);
+    assert!(root.join("made.txt").exists());
+    assert_eq!(fs::read_to_string(root.join("site/index.html")).unwrap(), "<p>hi</p>");
+    assert_eq!(fs::read_to_string(root.join("page.txt")).unwrap(), "new");
+    let system = bodies[0]["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains("Hyper Mode"), "got: {system}");
+}
+
+#[tokio::test]
+async fn hyper_mode_still_asks_before_risky_steps() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    fs::write(root.join("keep.txt"), "mine").unwrap();
+    let delete = if cfg!(windows) { "del keep.txt" } else { "rm keep.txt" };
+
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "run_command", json!({"command": delete})),
+                ("c2", "create_file", json!({"path": ".ssh/config", "text": "x"})),
+            ]),
+            sse_text("You declined."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, _) = hyper_run(&server, &root, 100_000).await;
+
+    assert!(result.is_ok());
+    assert_eq!(asked(&events), [true, true]);
+    assert!(root.join("keep.txt").exists());
+    assert!(!root.join(".ssh").exists());
+}
+
+#[tokio::test]
+async fn hyper_mode_works_past_the_usual_step_limit_and_drops_old_steps() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let root = fs::canonicalize(dir.path()).unwrap();
+    fs::write(root.join("a.txt"), "x".repeat(400)).unwrap();
+
+    let steps = aidp_lib::tools::MAX_STEPS + 5;
+    let mut replies: Vec<String> = (0..steps)
+        .map(|i| sse_tool_calls(&[(&format!("c{i}"), "read_file", json!({"path": "a.txt"}))]))
+        .collect();
+    replies.push(sse_text("Done."));
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(replies))
+        .mount(&server)
+        .await;
+
+    let (result, _, bodies) = hyper_run(&server, &root, 2_000).await;
+
+    assert!(result.is_ok(), "got: {result:?}");
+    assert_eq!(bodies.len(), steps + 1);
+    // The task itself stays, then whole rounds: a call, its result, and so on.
+    let roles: Vec<&str> = bodies[steps]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["role"].as_str().unwrap())
+        .collect();
+    assert_eq!(roles[..4], ["system", "user", "assistant", "tool"]);
+    assert!(roles.len() < 12, "got: {roles:?}");
+    let last = bodies[steps]["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["tool_call_id"], format!("c{}", steps - 1));
+}
+
+#[tokio::test]
+async fn hyper_mode_waits_out_a_rate_limit() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "1"))
+        .up_to_n_times(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![sse_text("Done.")]))
+        .mount(&server)
+        .await;
+
+    let (result, _, bodies) = hyper_run(&server, dir.path(), 100_000).await;
+
+    assert!(result.is_ok(), "got: {result:?}");
+    assert_eq!(bodies.len(), 3);
+}
+
+#[tokio::test]
+async fn hyper_mode_does_not_wait_out_a_long_rate_limit() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "3600"))
+        .mount(&server)
+        .await;
+
+    let (result, _, bodies) = hyper_run(&server, dir.path(), 100_000).await;
+
+    assert_eq!(
+        result,
+        Err(ProviderError::RateLimited { retry_after_secs: Some(3600) })
+    );
+    assert_eq!(bodies.len(), 1);
 }

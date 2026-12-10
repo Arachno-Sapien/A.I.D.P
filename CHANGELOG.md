@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Hyper Mode:** a switch in Chat and in the workspace's AI panel that lets the AI finish a task by itself. It runs commands, installs programs, starts servers and changes files without asking, for up to 200 steps, with 30 minutes for each command. It's off at every start and asks before it turns on. Every step shows on a card, **Stop** ends it, and steps that look risky (deleting, system settings, sending data out) still ask.
+
 ## [0.1.0-rc.13] - 2026-12-05
 
 ### Added

@@ -1,10 +1,11 @@
 use super::approvals::{Answer, Approvals};
 use super::command;
+use super::risky;
 use super::run;
 use super::servers::Servers;
 use super::{
-    agent_system_for, head, server_specs, show_arguments, specs, ToolAction, ToolOutcome, MAX_STEPS,
-    SERVER_WAIT,
+    agent_system_for, head, hyper_system, server_specs, show_arguments, specs_for, ToolAction,
+    ToolOutcome, HYPER_MAX_STEPS, MAX_STEPS, SERVER_WAIT,
 };
 use crate::gateway::{
     ChatEvent, ChatMessage, ChatRequest, ImageInput, ModelProvider, ProviderError, Role,
@@ -51,16 +52,52 @@ pub struct AgentRun<'a> {
     /// The model is known to read images; only then do tool images reach it (decision 0031).
     pub vision: bool,
     pub mcp: Option<McpAccess<'a>>,
+    /// Hyper Mode (decision 0036): everything but the risky steps goes ahead, whatever
+    /// `review_at_end` and `run_commands` say. The caller sets a longer `command_timeout`.
+    pub hyper: Option<Hyper>,
+}
+
+pub struct Hyper {
+    /// The user's home folder, canonical: writes to its settings folders still ask.
+    pub home: PathBuf,
+    /// How many characters of this run's own steps the model gets back.
+    pub history_limit: usize,
+}
+
+/// The longest wait for a rate limit in Hyper Mode, and how many in a row.
+const RATE_LIMIT_WAIT: u32 = 120;
+const RATE_LIMIT_WAITS: u32 = 5;
+
+/// Drops the oldest steps until the rest fit in `limit` characters; the newest stays.
+/// Whole rounds, so no tool call is left without its result.
+fn trim_rounds(rounds: &mut Vec<ToolRound>, limit: usize) {
+    let size = |r: &ToolRound| {
+        r.assistant.to_string().len() + r.results.iter().map(|o| o.content.len()).sum::<usize>()
+    };
+    let mut kept = 0;
+    let mut first = rounds.len();
+    for (i, round) in rounds.iter().enumerate().rev() {
+        kept += size(round);
+        if kept > limit && first < rounds.len() {
+            break;
+        }
+        first = i;
+    }
+    rounds.drain(..first);
 }
 
 /// Whether a command the model asked for waits for the user's answer.
 /// `args.messages` is moved before the loop, so it takes the fields it reads.
 fn command_asks(
+    hyper: bool,
     run_commands: bool,
     review_at_end: bool,
     allowed: &(dyn Fn(&str) -> bool + Send + Sync),
     command: &str,
 ) -> bool {
+    if hyper {
+        return risky::command(command);
+    }
     // With Review at end the agent may already have changed what a remembered
     // command runs (a package.json script) without the user seeing a diff.
     let remembered = !review_at_end && allowed(command);
@@ -186,7 +223,7 @@ pub async fn run_with_images(
     args: AgentRun<'_>,
     images: Vec<Vec<ImageInput>>,
 ) -> Result<Usage, ProviderError> {
-    let mut specs_list = specs();
+    let mut specs_list = specs_for(args.command_timeout);
     if args.servers.is_some() {
         specs_list.extend(server_specs());
     }
@@ -247,9 +284,14 @@ pub async fn run_with_images(
         }
     }
 
+    let outside = specs_list.len() > builtin_count;
     let mut full_messages = vec![ChatMessage {
         role: Role::System,
-        content: agent_system_for(specs_list.len() > builtin_count, args.review_at_end),
+        content: if args.hyper.is_some() {
+            hyper_system(outside, &display_path(&args.root))
+        } else {
+            agent_system_for(outside, args.review_at_end)
+        },
     }];
     full_messages.extend(args.messages);
     // The system message has no images, so the rest move down one.
@@ -263,8 +305,17 @@ pub async fn run_with_images(
     let mut rounds: Vec<ToolRound> = Vec::new();
     // Dropped for the rest of the run once a provider refuses it (decision 0033).
     let mut local = args.local.clone();
+    let max_steps = if args.hyper.is_some() { HYPER_MAX_STEPS } else { MAX_STEPS };
+    // Whether a write waits for the user's answer.
+    let write_asks = |path: &str| match &args.hyper {
+        Some(hyper) => risky::path(&args.root, path, &hyper.home),
+        None => !args.review_at_end,
+    };
 
-    for step in 1..=MAX_STEPS {
+    for step in 1..=max_steps {
+        if let Some(hyper) = &args.hyper {
+            trim_rounds(&mut rounds, hyper.history_limit);
+        }
         let req = ChatRequest {
             model: args.model.clone(),
             messages: full_messages.clone(),
@@ -274,10 +325,29 @@ pub async fn run_with_images(
             local: local.clone(),
         };
 
-        let reply = args
-            .provider
-            .stream_chat(req, args.out.clone(), args.cancel.clone())
-            .await?;
+        let mut waits = 0;
+        let reply = loop {
+            let sent = args
+                .provider
+                .stream_chat(req.clone(), args.out.clone(), args.cancel.clone())
+                .await;
+            match sent {
+                // A long task outlasts a per-minute limit; a longer one ends the run.
+                Err(ProviderError::RateLimited { retry_after_secs })
+                    if args.hyper.is_some()
+                        && waits < RATE_LIMIT_WAITS
+                        && retry_after_secs.unwrap_or(0) <= RATE_LIMIT_WAIT =>
+                {
+                    waits += 1;
+                    let secs = retry_after_secs.unwrap_or(15 * waits);
+                    tokio::select! {
+                        _ = args.cancel.cancelled() => return Err(ProviderError::Cancelled),
+                        _ = tokio::time::sleep(Duration::from_secs(secs.into())) => {}
+                    }
+                }
+                sent => break sent?,
+            }
+        };
 
         if let Some(t_in) = reply.usage.tokens_in {
             total_usage.tokens_in = Some(total_usage.tokens_in.unwrap_or(0) + t_in);
@@ -295,7 +365,7 @@ pub async fn run_with_images(
             return Ok(total_usage);
         }
         // The last step's results would never reach the model: don't run or ask for them.
-        if step == MAX_STEPS {
+        if step == max_steps {
             break;
         }
 
@@ -502,7 +572,7 @@ pub async fn run_with_images(
                             card_with_result(&args.out, &mut results, id, call.id, action, err_run)?;
                         }
                         Ok(edit) => {
-                            let rx = (!args.review_at_end).then(|| args.approvals.register(id));
+                            let rx = write_asks(&path).then(|| args.approvals.register(id));
                             args.out
                                 .send(ChatEvent::ToolCall {
                                     id,
@@ -562,7 +632,7 @@ pub async fn run_with_images(
                             card_with_result(&args.out, &mut results, id, call.id, action, err_run)?;
                         }
                         Ok(new_file) => {
-                            let rx = (!args.review_at_end).then(|| args.approvals.register(id));
+                            let rx = write_asks(&path).then(|| args.approvals.register(id));
                             args.out
                                 .send(ChatEvent::ToolCall {
                                     id,
@@ -603,7 +673,7 @@ pub async fn run_with_images(
                     }
                 }
                 run::ToolInput::RunCommand { command } => {
-                    let rx = command_asks(args.run_commands, args.review_at_end, args.command_allowed, &command).then(|| args.approvals.register(id));
+                    let rx = command_asks(args.hyper.is_some(), args.run_commands, args.review_at_end, args.command_allowed, &command).then(|| args.approvals.register(id));
                     let folder = display_path(&args.root);
                     args.out
                         .send(ChatEvent::ToolCall {
@@ -691,6 +761,7 @@ pub async fn run_with_images(
                         continue;
                     };
                     let rx = command_asks(
+                        args.hyper.is_some(),
                         args.run_commands,
                         args.review_at_end,
                         args.command_allowed,
@@ -828,6 +899,6 @@ pub async fn run_with_images(
     }
 
     Err(ProviderError::Provider {
-        message: format!("The model used {MAX_STEPS} tool steps without finishing. Send a message to let it continue."),
+        message: format!("The model used {max_steps} tool steps without finishing. Send a message to let it continue."),
     })
 }

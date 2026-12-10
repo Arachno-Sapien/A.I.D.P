@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import { commands, type ToolAction } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import type { ToolStep } from "../chat/store";
@@ -7,12 +7,14 @@ import { useWorkspaceStore } from "./store";
 export interface ToolStepViewProps {
   step: ToolStep;
   onAnswer?: (id: number, approve: boolean) => void;
+  /** In Chat there is no editor and no terminal panel: the card does it all. */
+  inChat?: boolean;
 }
 
-function stepLabel(action: ToolAction): string {
+function stepLabel(action: ToolAction, inChat: boolean): string {
   switch (action.tool) {
     case "listFiles":
-      return `List files in ${action.path || "the project"}`;
+      return `List files in ${action.path || (inChat ? "your home folder" : "the project")}`;
     case "readFile":
       return `Read ${action.path}`;
     case "search":
@@ -43,11 +45,17 @@ export function awaitsAnswer(step: ToolStep): boolean {
   return step.needsAnswer && !step.answered && !step.outcome;
 }
 
-export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
+// Memoized: a Hyper Mode reply can hold hundreds of steps, and every streamed chunk
+// renders its message again.
+export const ToolStepView = memo(function ToolStepView({
+  step,
+  onAnswer,
+  inChat = false,
+}: ToolStepViewProps) {
   // The actions never change, so a step doesn't render with every store change.
   const { acceptProposal, rejectProposal } = useWorkspaceStore.getState();
   const [allowError, setAllowError] = useState<string | null>(null);
-  const label = stepLabel(step.action);
+  const label = stepLabel(step.action, inChat);
   const isPending = !step.outcome;
   const showApproval = awaitsAnswer(step);
   const command =
@@ -59,7 +67,7 @@ export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
       ? { subtitle: `in ${step.action.folder}`, body: step.action.command }
       : step.action.tool === "startServer"
         ? {
-            subtitle: `in ${step.action.folder}. Keeps running in a terminal tab until you stop it.`,
+            subtitle: `in ${step.action.folder}. Keeps running${inChat ? "" : " in a terminal tab"} until you stop it.`,
             body: step.action.command,
           }
       : step.action.tool === "mcpTool"
@@ -80,6 +88,13 @@ export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
           />
         )}
       </div>
+
+      {showApproval && step.hyper && step.action.tool !== "mcpTool" && (
+        <p className="mt-2 text-xs text-amber-300">
+          Hyper Mode asks before this one: it may delete, send or change something that is
+          hard to undo.
+        </p>
+      )}
 
       {/* The command or arguments stay after the answer, so history shows what ran. */}
       {runCard && (
@@ -104,7 +119,7 @@ export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
               >
                 Deny
               </button>
-              {command !== null && (
+              {command !== null && !step.hyper && (
                 <button
                   type="button"
                   title="Run it now and from now on in this folder without asking (Settings lists these)"
@@ -139,20 +154,26 @@ export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
         (step.action.tool === "editFile" ||
           step.action.tool === "createFile") && (
           <div className="mt-2 space-y-2">
-            <div className="text-xs text-neutral-300">
-              Review the change in the editor
-            </div>
+            {inChat ? (
+              <pre className="max-h-48 overflow-auto p-2 rounded bg-neutral-950 font-mono text-xs text-neutral-200 whitespace-pre-wrap">
+                {step.action.tool === "editFile" ? step.action.after : step.action.text}
+              </pre>
+            ) : (
+              <div className="text-xs text-neutral-300">
+                Review the change in the editor
+              </div>
+            )}
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void acceptProposal()}
+                onClick={() => (inChat ? onAnswer?.(step.id, true) : void acceptProposal())}
                 className="px-2.5 py-1 bg-green-600 hover:bg-green-500 text-white text-xs font-semibold rounded transition-colors cursor-pointer"
               >
                 Accept
               </button>
               <button
                 type="button"
-                onClick={() => rejectProposal()}
+                onClick={() => (inChat ? onAnswer?.(step.id, false) : rejectProposal())}
                 className="px-2.5 py-1 bg-neutral-700 hover:bg-neutral-600 text-neutral-200 text-xs font-semibold rounded transition-colors cursor-pointer"
               >
                 Reject
@@ -193,9 +214,13 @@ export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
           )}
           {step.outcome.status === "server" && (
             <div className="space-y-1">
-              <div className="text-neutral-400">
-                {`Server ${step.outcome.server}: its output is in a terminal tab`}
-              </div>
+              {inChat && step.action.tool === "startServer" ? (
+                <StopServer id={step.outcome.server} command={step.action.command} />
+              ) : (
+                <div className="text-neutral-400">
+                  {`Server ${step.outcome.server}: its output is in a terminal tab`}
+                </div>
+              )}
               <pre className="max-h-48 overflow-auto p-2 rounded bg-neutral-950 font-mono text-xs text-neutral-200 whitespace-pre-wrap">
                 {step.outcome.output}
               </pre>
@@ -214,6 +239,33 @@ export function ToolStepView({ step, onAnswer }: ToolStepViewProps) {
             </div>
           )}
         </div>
+      )}
+    </div>
+  );
+});
+
+/** Stops a server from its card in Chat, where no terminal tab shows it. */
+function StopServer({ id, command }: { id: number; command: string }) {
+  const [stopped, setStopped] = useState(false);
+  const stop = async () => {
+    // Numbers start again with the app, so an old card's number may be another server's.
+    const running = await commands.serverList();
+    if (running.some((s) => s.id === id && s.command === command)) {
+      await commands.serverStop(id);
+    }
+    setStopped(true);
+  };
+  return (
+    <div className="flex items-center gap-2 text-neutral-400">
+      <span>{`Server ${id}${stopped ? " stopped" : ""}`}</span>
+      {!stopped && (
+        <button
+          type="button"
+          onClick={() => void stop()}
+          className="px-2.5 py-1 bg-neutral-700 hover:bg-neutral-600 text-neutral-200 text-xs font-semibold rounded transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
+        >
+          Stop server
+        </button>
       )}
     </div>
   );

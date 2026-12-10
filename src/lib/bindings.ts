@@ -37,7 +37,7 @@ export const commands = {
 	renameEntry: (from: string, to: string) => typedError<string, WorkspaceError>(__TAURI_INVOKE("rename_entry", { from, to })),
 	/**  Delete from the tree: to the Recycle Bin or Trash, after the UI asked. */
 	deleteEntry: (path: string) => typedError<null, WorkspaceError>(__TAURI_INVOKE("delete_entry", { path })),
-	runAgent: (connectionId: number, modelId: string, messages: ChatInput_Deserialize[], options: AgentOptions, onEvent: Channel<ChatEvent_Deserialize>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("run_agent", { connectionId, modelId, messages, options, onEvent })),
+	runAgent: (surface: ChatSurface, connectionId: number, modelId: string, messages: ChatInput_Deserialize[], options: AgentOptions, onEvent: Channel<ChatEvent_Deserialize>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("run_agent", { surface, connectionId, modelId, messages, options, onEvent })),
 	answerTool: (id: number, approve: boolean) => __TAURI_INVOKE<boolean>("answer_tool", { id, approve }),
 	/**  Always allow this exact command in the open folder (decision 0030). */
 	allowCommand: (command: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("allow_command", { command })),
@@ -126,6 +126,8 @@ export type AgentOptions = {
 	reviewAtEnd: boolean,
 	/**  Commands run without asking for this task (decision 0030). */
 	runCommands: boolean,
+	/**  Hyper Mode: edits and commands go ahead, except risky ones (decision 0036). */
+	hyper: boolean,
 };
 
 export type AllowedCommand = {

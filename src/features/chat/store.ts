@@ -81,6 +81,8 @@ export interface ToolStep {
   needsAnswer: boolean;
   answered?: boolean;
   outcome?: ToolOutcome;
+  /** Part of a Hyper Mode run, where only a risky step asks (decision 0036). */
+  hyper?: boolean;
 }
 
 export type MessagePart =
@@ -97,6 +99,8 @@ export interface SendExtra {
   reviewAtEnd?: boolean;
   /** Commands run without asking for this task (decision 0030). */
   runCommands?: boolean;
+  /** Hyper Mode: everything but a risky step goes ahead (decision 0036). Needs `agent`. */
+  hyper?: boolean;
 }
 
 export interface UiMessage {
@@ -115,6 +119,8 @@ export interface UiMessage {
   commandError?: AppError;
   /** The model ignored the effort level, so it was turned off for that model. */
   effortIgnored?: boolean;
+  /** The reply of a Hyper Mode run. */
+  hyper?: boolean;
 }
 
 export interface ChatHooks {
@@ -135,7 +141,10 @@ export interface ChatStore {
   pending: MessageAttachment[];
   /** Why a file wasn't attached, or why the message can't be sent. */
   attachNotice: string | null;
+  /** The Hyper Mode switch (decision 0036): off at every start. */
+  hyper: boolean;
 
+  setHyper(on: boolean): void;
   addAttachments(list: MessageAttachment[], refused?: string[]): void;
   removeAttachment(id: string): void;
   pickAttachments(): Promise<void>;
@@ -176,6 +185,9 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
     saveError: null,
     pending: [],
     attachNotice: null,
+    hyper: false,
+
+    setHyper: (on: boolean) => set({ hyper: on }),
 
     addAttachments: (list: MessageAttachment[], refused: string[] = []) => {
       const pending = [...get().pending];
@@ -239,7 +251,8 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
     },
 
     openPlace: async (place: string | null) => {
-      set({ place, opened: true });
+      // Hyper Mode was turned on for the folder that was open.
+      set({ place, opened: true, hyper: false });
       const res = await commands.listConversations(place);
       if (res.status === "ok") {
         const conversations = res.data;
@@ -368,6 +381,7 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
         status: "streaming",
         modelRef,
         modelName,
+        ...(extra?.hyper ? { hyper: true } : {}),
       };
 
       // History and the lock come before the first await: while the message is
@@ -464,12 +478,14 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
 
       const res = isAgent
         ? await commands.runAgent(
+            surface,
             model.connectionId,
             model.modelId,
             history,
             {
               reviewAtEnd: extra?.reviewAtEnd ?? false,
               runCommands: extra?.runCommands ?? false,
+              hyper: extra?.hyper ?? false,
             },
             channel,
           )
@@ -515,6 +531,7 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
           id: ev.data.id,
           action: ev.data.action,
           needsAnswer: ev.data.needsAnswer,
+          ...(inFlight?.message.hyper ? { hyper: true } : {}),
         };
         change((m) =>
           m.parts ? { ...m, parts: [...m.parts, { kind: "step", step }] } : m,

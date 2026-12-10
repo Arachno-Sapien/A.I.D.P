@@ -95,27 +95,36 @@ pub fn stop_reply(state: State<'_, ChatState>, surface: ChatSurface) {
 pub async fn run_agent(
     chat: State<'_, ChatState>,
     services: State<'_, Services>,
-    workspace: State<'_, WorkspaceState>,
-    approvals: State<'_, Approvals>,
-    // The attachment store and the MCP hub come from here: a specta command takes at most 10 arguments.
+    // The rest of the app's state comes from here: a specta command takes at most 10 arguments.
     app: tauri::AppHandle,
+    surface: ChatSurface,
     connection_id: u32,
     model_id: String,
     messages: Vec<ChatInput>,
     options: crate::tools::AgentOptions,
     on_event: Channel<ChatEvent>,
 ) -> Result<(), AppError> {
-    let root = match workspace.root() {
-        Ok(r) => r,
-        Err(_) => {
-            return Err(AppError::InvalidInput {
-                message: "Open a folder first.".to_string(),
-            })
-        }
+    let invalid = |message: &str| AppError::InvalidInput {
+        message: message.to_string(),
+    };
+    let home = || {
+        let dir = app.path().home_dir().ok();
+        dir.and_then(|dir| std::fs::canonicalize(dir).ok())
+            .ok_or_else(|| invalid("Couldn't find your home folder."))
+    };
+    let root = match surface {
+        ChatSurface::Workspace => app
+            .state::<WorkspaceState>()
+            .root()
+            .map_err(|_| invalid("Open a folder first."))?,
+        // Chat has tools only in Hyper Mode, from the home folder (decision 0036).
+        ChatSurface::Chat if options.hyper => home()?,
+        ChatSurface::Chat => return Err(invalid("Turn on Hyper Mode first.")),
     };
 
     // Registered first, so a Stop pressed while attachments load cancels this run.
-    let cancel = chat.begin(ChatSurface::Workspace);
+    let cancel = chat.begin(surface);
+    let approvals = app.state::<Approvals>();
     let store = app.state::<AttachmentStore>();
     let hub = app.state::<crate::mcp::hub::Hub>();
     // Blocking file work, as in send_message.
@@ -128,6 +137,14 @@ pub async fn run_agent(
     let context = services.context_tokens(connection_id, &model_id);
     let vision = services.supports_vision(connection_id, &model_id) == Some(true);
     let text_limit = crate::tools::text_budget(context);
+    let hyper = if options.hyper {
+        Some(crate::tools::agent::Hyper {
+            home: home()?,
+            history_limit: crate::tools::history_budget(context),
+        })
+    } else {
+        None
+    };
     let folder = crate::workspace::display_path(&root);
     // A storage error counts as not allowed: the command then asks.
     let command_allowed =
@@ -141,7 +158,11 @@ pub async fn run_agent(
         approvals: &approvals,
         out: on_event.clone(),
         cancel,
-        command_timeout: crate::tools::COMMAND_TIMEOUT,
+        command_timeout: if options.hyper {
+            crate::tools::HYPER_COMMAND_TIMEOUT
+        } else {
+            crate::tools::COMMAND_TIMEOUT
+        },
         local,
         text_limit,
         review_at_end: options.review_at_end,
@@ -153,6 +174,7 @@ pub async fn run_agent(
             hub: &hub,
             servers,
         }),
+        hyper,
     }, images)
     .await;
 

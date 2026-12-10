@@ -6,7 +6,11 @@ import { ToolStepView } from "./ToolStepView";
 import type { ToolStep } from "../chat/store";
 
 vi.mock("../../lib/bindings", () => ({
-  commands: { allowCommand: vi.fn().mockResolvedValue({ status: "ok", data: null }) },
+  commands: {
+    allowCommand: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    serverList: vi.fn(),
+    serverStop: vi.fn().mockResolvedValue(true),
+  },
 }));
 import { commands } from "../../lib/bindings";
 
@@ -15,6 +19,35 @@ afterEach(() => {
 });
 
 describe("ToolStepView", () => {
+  it("in Chat a server is stopped from its card, but never another with its old number", async () => {
+    const step: ToolStep = {
+      id: 1,
+      action: { tool: "startServer", command: "npm run dev", folder: "C:/p" },
+      needsAnswer: false,
+      outcome: { status: "server", server: 1, output: "ready" },
+    };
+
+    // This run's server 1.
+    vi.mocked(commands.serverList).mockResolvedValue([
+      { id: 1, command: "npm run dev", running: true },
+    ]);
+    render(<ToolStepView step={step} inChat />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop server" }));
+    await screen.findByText("Server 1 stopped");
+    expect(commands.serverStop).toHaveBeenCalledWith(1);
+    cleanup();
+
+    // The app restarted: server 1 is now something else.
+    vi.mocked(commands.serverStop).mockClear();
+    vi.mocked(commands.serverList).mockResolvedValue([
+      { id: 1, command: "npm start", running: true },
+    ]);
+    render(<ToolStepView step={step} inChat />);
+    fireEvent.click(screen.getByRole("button", { name: "Stop server" }));
+    await screen.findByText("Server 1 stopped");
+    expect(commands.serverStop).not.toHaveBeenCalled();
+  });
+
   it("Always allow remembers the command, then runs it", async () => {
     const onAnswer = vi.fn();
     const step: ToolStep = {

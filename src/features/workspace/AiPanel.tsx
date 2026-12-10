@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { Composer } from "../chat/Composer";
+import { HyperToggle, useHyper } from "../chat/HyperToggle";
 import { MessageList } from "../chat/MessageList";
 import { ModelPicker } from "../chat/ModelPicker";
 import type { ApplyTarget, SendExtra, ToolStep, UiMessage } from "../chat/store";
@@ -87,7 +88,9 @@ export function AiPanel({ onApply }: AiPanelProps) {
   }
 
   const isAgentDisabled = supportsTools === false;
-  const isAgent = isAgentDisabled ? false : (userAgentOn ?? (supportsTools === true));
+  const hyper = useHyper(useWorkspaceChatStore);
+  const isAgent =
+    hyper || (isAgentDisabled ? false : (userAgentOn ?? (supportsTools === true)));
 
   const activeTab = tabs.find((t) => t.path === active);
 
@@ -191,8 +194,9 @@ export function AiPanel({ onApply }: AiPanelProps) {
       chips: chipLabels.length > 0 ? chipLabels : undefined,
       target,
       agent: isAgent ? true : undefined,
-      reviewAtEnd: isAgent && reviewAtEnd ? true : undefined,
-      runCommands: isAgent && runCommands ? true : undefined,
+      reviewAtEnd: !hyper && isAgent && reviewAtEnd ? true : undefined,
+      runCommands: !hyper && isAgent && runCommands ? true : undefined,
+      hyper: hyper ? true : undefined,
     };
 
     await send(question, selected, extra);
@@ -223,6 +227,16 @@ export function AiPanel({ onApply }: AiPanelProps) {
     <div className="flex flex-col h-full bg-neutral-900/30 text-neutral-100">
       <ModelPicker>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <HyperToggle
+            store={useWorkspaceChatStore}
+            note={
+              noGit
+                ? "This folder has no git, so its edits can be undone only from the review when the task ends."
+                : undefined
+            }
+            onTurnOn={() => useWorkspaceStore.setState({ gitWarned: true })}
+          />
+          {!hyper && (
           <label
             className={`flex items-center gap-1.5 text-xs select-none shrink-0 whitespace-nowrap ${
               isAgentDisabled
@@ -242,8 +256,9 @@ export function AiPanel({ onApply }: AiPanelProps) {
             />
             <span className="font-medium">Agent</span>
           </label>
+          )}
 
-          {isAgent && !confirmNoGit && (
+          {isAgent && !hyper && !confirmNoGit && (
             <label
               className="flex items-center gap-1.5 text-xs select-none shrink-0 whitespace-nowrap text-neutral-300 cursor-pointer"
               title="The agent writes its edits as it goes; you keep or undo them when it finishes. Commands still ask."
@@ -263,7 +278,7 @@ export function AiPanel({ onApply }: AiPanelProps) {
             </label>
           )}
 
-          {isAgent && (
+          {isAgent && !hyper && (
             <label
               className="flex items-center gap-1.5 text-xs select-none shrink-0 whitespace-nowrap text-neutral-300 cursor-pointer"
               title="For the next task, commands the agent asks for run without the Run button. Each still shows on a card."
@@ -454,7 +469,7 @@ export function AiPanel({ onApply }: AiPanelProps) {
         onStop={stop}
         streaming={streaming}
         disabled={!selected}
-        placeholder="Ask about this code…"
+        placeholder={hyper ? "Give Hyper Mode a task…" : "Ask about this code…"}
       />
     </div>
   );

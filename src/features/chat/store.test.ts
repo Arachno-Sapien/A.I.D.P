@@ -273,10 +273,11 @@ describe("useChatStore", () => {
     );
 
     expect(commands.runAgent).toHaveBeenCalledWith(
+      "chat",
       1,
       "m1",
       [{ role: "user", content: "agent task" }],
-      { reviewAtEnd: false, runCommands: false },
+      { reviewAtEnd: false, runCommands: false, hyper: false },
       expect.anything(),
     );
     expect(commands.sendMessage).not.toHaveBeenCalled();

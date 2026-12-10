@@ -102,6 +102,10 @@ const ESTIMATED_HEIGHT = 120;
 /** This close to the bottom still counts as reading the end. */
 const END_SLACK = 80;
 
+// An agent's reply can hold hundreds of these, and every streamed chunk renders the
+// whole reply again: the parts that didn't change skip parsing their Markdown.
+const TextPart = memo(Markdown);
+
 interface MessageItemProps {
   msg: UiMessage;
   onApply?: MessageListProps["onApply"];
@@ -165,7 +169,7 @@ const MessageItem = memo(function MessageItem({
                 {msg.parts && msg.parts.length > 0 ? (
                   msg.parts.map((part, idx) =>
                     part.kind === "text" ? (
-                      <Markdown
+                      <TextPart
                         key={idx}
                         text={part.text}
                         applyDisabled={msg.status === "streaming"}

@@ -235,7 +235,7 @@ describe("AiPanel", () => {
     await vi.waitFor(() => {
       expect(commands.runAgent).toHaveBeenCalled();
     });
-    const runAgentMsgs = vi.mocked(commands.runAgent).mock.calls[0][2];
+    const runAgentMsgs = vi.mocked(commands.runAgent).mock.calls[0][3];
     expect(runAgentMsgs.some((m) => m.role === "system")).toBe(false);
     expect(commands.sendMessage).not.toHaveBeenCalled();
 
@@ -491,10 +491,34 @@ describe("AiPanel review at the end", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Build it" } });
     fireEvent.click(screen.getByRole("button", { name: /send/i }));
     await vi.waitFor(() => expect(commands.runAgent).toHaveBeenCalled());
-    expect(vi.mocked(commands.runAgent).mock.calls[0][3]).toEqual({
+    expect(vi.mocked(commands.runAgent).mock.calls[0][4]).toEqual({
       reviewAtEnd: true,
       runCommands: false,
+      hyper: false,
     });
+  });
+
+  it("Hyper Mode replaces the agent's own switches and stays on after the task", async () => {
+    useWorkspaceChatStore.setState({ hyper: false, streaming: false, messages: [] });
+    render(<AiPanel />);
+    fireEvent.click(screen.getByRole("switch", { name: "Hyper Mode" }));
+    fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Build it" } });
+    fireEvent.click(screen.getByRole("button", { name: /send/i }));
+    await vi.waitFor(() => expect(commands.runAgent).toHaveBeenCalled());
+    expect(vi.mocked(commands.runAgent).mock.calls[0][0]).toBe("workspace");
+    expect(vi.mocked(commands.runAgent).mock.calls[0][4]).toEqual({
+      reviewAtEnd: false,
+      runCommands: false,
+      hyper: true,
+    });
+    expect(useWorkspaceChatStore.getState().hyper).toBe(true);
+
+    // Opening another folder turns it off.
+    await useWorkspaceChatStore.getState().openPlace("/other");
+    expect(useWorkspaceChatStore.getState().hyper).toBe(false);
   });
 
   it("Run commands without asking asks first and lasts one task", async () => {
@@ -515,9 +539,10 @@ describe("AiPanel review at the end", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Test it" } });
     fireEvent.click(screen.getByRole("button", { name: /send/i }));
     await vi.waitFor(() => expect(commands.runAgent).toHaveBeenCalled());
-    expect(vi.mocked(commands.runAgent).mock.calls[0][3]).toEqual({
+    expect(vi.mocked(commands.runAgent).mock.calls[0][4]).toEqual({
       reviewAtEnd: false,
       runCommands: true,
+      hyper: false,
     });
     // The run has ended (the mock resolved): the next task asks again.
     await vi.waitFor(() => expect(box().checked).toBe(false));
