@@ -134,7 +134,7 @@ Local app start done 2026-12-05 by Claude Code (Opus 5.5), the human's "Yes, bui
 
 Hyper Mode (decision 0036) done 2026-12-10 by Claude Code (Opus 5.5), the human's "Whole PC", on branch `m6-hyper-mode`: switch in Chat and Workspace, `options.hyper` in `run_agent`, risk check in `tools/risky.rs`. Plan: `docs/superpowers/plans/2026-12-10-m6-hyper-mode.md`. Gate green; live check with a local model passed (`log/2026-12-10-m6-hyper-mode.md`). Not pushed. Next step: the human tries it and decides on merging `m6-hyper-mode` into main.
 
-Hyper Mode settings tools (decision 0037) done 2026-12-11 by Claude Code (Opus 5.5), the human's "Yes, build it", on `m6-hyper-mode`: `add_mcp_server` and `allow_command` in `tools/agent.rs`, each behind one click. Gate green, live check passed (`log/2026-12-11-m6-hyper-mode-settings.md`). Next step: the human tries it and decides on merging.
+Hyper Mode settings tools (decision 0037) done 2026-12-11 by Claude Code (Opus 5.5), the human's "Yes, build it", on `m6-hyper-mode`: `add_mcp_server` and `allow_command` in `tools/agent.rs`, each behind one click. Gate green, live check passed (`log/2026-12-11-m6-hyper-mode-settings.md`). Merged into main and version 0.1.0-rc.14 on the human's "merge it into main and push, update docs & site aswell and then release the update" (2026-12-11). Next step: CI, the Release workflow, publish, then the website.
 
 ## Next 3 tasks
 

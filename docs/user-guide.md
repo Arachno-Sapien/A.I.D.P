@@ -1,6 +1,6 @@
 # A.I.D.P User Guide
 
-A guide to using **A.I.D.P** on your computer: connecting AI models, chatting with them, and working on code with an AI that asks before it changes anything.
+A guide to using **A.I.D.P** on your computer: connecting AI models, chatting with them, and working on code with an AI that asks before it changes anything, unless you turn on [Hyper Mode](#hyper-mode).
 
 ## Start here (5 steps)
 
@@ -8,7 +8,7 @@ A guide to using **A.I.D.P** on your computer: connecting AI models, chatting wi
 2. **Add a model.** Open **Models** → **Add a model**. Pick a cloud provider and paste its API key, or pick a local app (Ollama, LM Studio, LM Studio Bionic or Jan) that runs models on your computer for free ([Connecting Models](#2-connecting-models)).
 3. **Chat.** Open **Chat**, choose the model at the top, type, and press Enter. **Stop** ends a reply early.
 4. **Work on code.** Open **Workspace** → open a folder. Ask the AI panel on the right about the open file. Every change it suggests appears as a diff you **Accept** or **Reject**.
-5. **Let it do more (optional).** Turn on **Agent** in the AI panel. It can read files, propose edits and run commands such as your tests, and each command waits for your **Run**.
+5. **Let it do more (optional).** Turn on **Agent** in the AI panel. It can read files, propose edits and run commands such as your tests, and each command waits for your **Run**. To let it finish a whole task without asking, turn on [Hyper Mode](#hyper-mode).
 
 ## How do I…?
 
@@ -20,6 +20,7 @@ A guide to using **A.I.D.P** on your computer: connecting AI models, chatting wi
 | Attach a picture, file or PDF | [Chat Screen](#chat-screen) |
 | Let the AI run my tests or check my web page | [Autonomous Agent Tools](#5-autonomous-agent-tools) |
 | Let the AI do a whole task by itself, installs included | [Hyper Mode](#hyper-mode) |
+| Ask the AI to add an MCP tool for me | [Hyper Mode](#hyper-mode) |
 | Change the theme or default model | [Settings](#6-settings) |
 | Fix an error message | [Troubleshooting](#7-troubleshooting) |
 
@@ -179,6 +180,9 @@ With Agent turned on, the model can iteratively explore your project:
 8. Outside tools you added in Settings, such as Browser checks (see below).
 
 ### Strict Security Rules
+
+These apply whenever [Hyper Mode](#hyper-mode) is off.
+
 - **Approvals:** Commands pause for **Run** or **Deny**, with two shortcuts. Tick **Run commands without asking** before you send, and the commands of that one task run straight away (it asks you first and turns itself off when the task ends). Or press **Always allow** on a Run card: that exact command then runs without asking in this folder from now on (except while **Review at end** is on, because the agent may have changed what it runs). **Settings → Commands that run without asking** lists these, with Remove. Every command still shows on a card. Outside tools do too, unless you turn on **Run without asking** for that server in Settings (it applies from the next task). File edits do too, unless you turn on **Review at end**.
 - **Command inspection:** Command cards display the exact command string and working directory. Commands with hidden characters, control characters, or unprintable unicode are refused before presentation.
 - **The `.git` folder is off limits:** Tools cannot read, modify, or create files inside `.git`.
@@ -218,8 +222,8 @@ Open the **Settings** tab in the top navigation:
 - **Theme:** Pick **System** (follows your OS light or dark mode), **Dark**, **Light**, **Glass** (frosted panels over a soft colour backdrop), **Soft** (raised and pressed shapes), **Cyber** (dark navy with cyan edges and monospace labels) or **Elegant** (ivory with serif headings). Each button shows the theme's colours. The code editor, code blocks in replies and the terminal match the theme's dark or light base.
 - **Keep local models loaded:** Configure how long Ollama models stay in memory after a reply (Ollama default 5 min, 5 min, 30 min, 1 hour, until Free memory, or unload after each reply).
 - **Updates:** Shows the version you run. The app checks GitHub for a new version once, 10 seconds after it starts; turn **Check for updates at start** off to stop that, and use **Check for updates** to check by hand. A new version shows a bar at the top with **Install and restart** and **Later**. Nothing installs until you click Install, and the app asks you to save your files first. Updates are signed, and the app refuses one whose signature doesn't match.
-- **Outside tools (MCP):** Add, test, turn on or off, and remove stdio MCP tool servers, or fill in the **Browser checks** preset. Never put passwords or tokens into commands (they are saved in SQLite as plain text).
-- **Commands that run without asking:** the commands you chose **Always allow** for, grouped by folder, each with **Remove**.
+- **Outside tools (MCP):** Add, test, turn on or off, and remove stdio MCP tool servers, or fill in the **Browser checks** preset. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one. Never put passwords or tokens into commands (they are saved in SQLite as plain text).
+- **Commands that run without asking:** the commands you chose **Always allow** for, grouped by folder, each with **Remove**. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one.
 
 ---
 
@@ -227,6 +231,8 @@ Open the **Settings** tab in the top navigation:
 
 | Symptom | Cause | Solution |
 | --- | --- | --- |
+| **The AI says it can't run commands or add tools.** | It answered as ordinary chat, because **Hyper Mode** (or **Agent** in Workspace) was off when you sent the message. | Turn it on, check the button is yellow, and send the message again. |
+| **Hyper Mode is greyed out.** | The model you picked can't use tools, or a reply is still running. | Pick a model that can use tools, or wait for the reply to finish. |
 | **"Can't reach the provider. Check your internet connection, or start Ollama on the Models page."** | Network disconnected or Ollama server is stopped. | Check your internet connection for cloud models. For local models, go to **Models** and click **Start** under Ollama. |
 | **"The provider rejected the API key."** | Invalid or expired API key. | Go to **Models**, click **Replace key** on the connection, and enter a valid key. |
 | **"The provider doesn't know this model."** | The model was renamed, removed, or requires special access. | Go to **Models**, click **Choose models** on the connection, and choose an available model. |
