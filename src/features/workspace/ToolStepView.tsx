@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { commands, type ToolAction } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import type { ToolStep } from "../chat/store";
-import { ANY_FOLDER, AnyFolderDialog } from "./AnyFolderDialog";
+import { ANY_FOLDER, ANY_FOLDER_RISK, AnyFolderDialog } from "./AnyFolderDialog";
 import { useWorkspaceStore } from "./store";
 
 export interface ToolStepViewProps {
@@ -89,7 +89,7 @@ export const ToolStepView = memo(function ToolStepView({
             }
           : step.action.tool === "allowCommand"
             ? {
-                subtitle: `Runs without asking from now on, also with Hyper Mode off, in ${step.action.folder === ANY_FOLDER ? "any folder" : step.action.folder}. You can remove it in Settings.`,
+                subtitle: `Runs without asking from now on, also with Hyper Mode off, ${step.action.folder === ANY_FOLDER ? ANY_FOLDER_RISK : `in ${step.action.folder}.`} You can remove it in Settings.`,
                 body: step.action.command,
               }
             : null;

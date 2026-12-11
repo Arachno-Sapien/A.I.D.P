@@ -85,6 +85,20 @@ describe("ToolStepView", () => {
     expect(onAnswer).toHaveBeenLastCalledWith(4, true);
     // Rust saves it once the answer arrives; the card doesn't save it too.
     expect(commands.allowCommand).not.toHaveBeenCalled();
+
+    // Any folder carries the same warning as the button's own question.
+    rerender(
+      <ToolStepView
+        step={{
+          id: 5,
+          action: { tool: "allowCommand", command: "npm test", folder: "*" },
+          needsAnswer: true,
+          hyper: true,
+        }}
+        onAnswer={onAnswer}
+      />,
+    );
+    expect(screen.getByText(/in every folder you open, including projects you download/)).toBeDefined();
   });
 
   it("in Chat a server is stopped from its card, but never another with its old number", async () => {
