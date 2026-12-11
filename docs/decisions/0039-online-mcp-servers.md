@@ -22,6 +22,7 @@ Option 1.
 - **Use a token** for services that don't let new apps register, such as GitHub.
 - **Kept in the keychain**, one per server, deleted on Sign out or Remove. Split over several entries: Windows takes 1,280 characters in one.
 - **Addresses:** https; plain http only for this computer. No user name or password in one. Redirects only within the same server, so a token can't be sent on.
+- **Protocol 2025-11-25 accepted** too: TinyFish answers only with it, and nothing A.I.D.P uses (tools) changed in it.
 - **Hyper Mode:** the model can propose an online server like any other (decision 0037). If it needs a sign-in it is kept, and the user is asked to sign in in Settings: never during the task.
 
 ## Checked against real services (2026-12-12)

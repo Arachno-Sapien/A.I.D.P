@@ -48,8 +48,9 @@ impl Respond for Fake {
         }
         let message: Value = request.body_json().unwrap();
         let result = match message["method"].as_str().unwrap() {
+            // Newer than what A.I.D.P asks for, as TinyFish answers.
             "initialize" => json!({
-                "protocolVersion": "2025-06-18", "capabilities": { "tools": {} },
+                "protocolVersion": "2025-11-25", "capabilities": { "tools": {} },
                 "serverInfo": { "name": "fake", "version": "1" },
             }),
             "tools/list" => json!({ "tools": [
@@ -68,7 +69,7 @@ impl Respond for Fake {
         };
         if message["method"] != "initialize" {
             assert_eq!(header("mcp-session-id").as_deref(), Some("s1"));
-            assert_eq!(header("mcp-protocol-version").as_deref(), Some("2025-06-18"));
+            assert_eq!(header("mcp-protocol-version").as_deref(), Some("2025-11-25"));
         }
         let answer = json!({ "jsonrpc": "2.0", "id": message["id"], "result": result });
         let reply = ResponseTemplate::new(200).insert_header("mcp-session-id", "s1");

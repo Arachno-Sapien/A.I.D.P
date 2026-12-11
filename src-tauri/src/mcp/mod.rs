@@ -12,7 +12,9 @@ pub mod oauth;
 pub mod online;
 
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
-pub const ACCEPTED_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+/// What a server may answer with. Some online ones (TinyFish) answer only with the newest;
+/// for tools, which is all A.I.D.P uses, they are the same.
+pub const ACCEPTED_VERSIONS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 pub const START_TIMEOUT: Duration = Duration::from_secs(120);
 pub const LIST_TIMEOUT: Duration = Duration::from_secs(30);
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(120);
