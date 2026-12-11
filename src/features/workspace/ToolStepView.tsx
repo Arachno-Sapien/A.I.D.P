@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { commands, type ToolAction } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import type { ToolStep } from "../chat/store";
+import { ANY_FOLDER, AnyFolderDialog } from "./AnyFolderDialog";
 import { useWorkspaceStore } from "./store";
 
 export interface ToolStepViewProps {
@@ -59,6 +60,7 @@ export const ToolStepView = memo(function ToolStepView({
   // The actions never change, so a step doesn't render with every store change.
   const { acceptProposal, rejectProposal } = useWorkspaceStore.getState();
   const [allowError, setAllowError] = useState<string | null>(null);
+  const [askAnyFolder, setAskAnyFolder] = useState(false);
   const label = stepLabel(step.action, inChat);
   const isPending = !step.outcome;
   const showApproval = awaitsAnswer(step);
@@ -87,7 +89,7 @@ export const ToolStepView = memo(function ToolStepView({
             }
           : step.action.tool === "allowCommand"
             ? {
-                subtitle: `Runs without asking from now on, also with Hyper Mode off, in ${step.action.folder}. You can remove it in Settings.`,
+                subtitle: `Runs without asking from now on, also with Hyper Mode off, in ${step.action.folder === ANY_FOLDER ? "any folder" : step.action.folder}. You can remove it in Settings.`,
                 body: step.action.command,
               }
             : null;
@@ -98,6 +100,17 @@ export const ToolStepView = memo(function ToolStepView({
       : step.action.tool === "allowCommand"
         ? "Always allow"
         : null;
+
+  // Runs only once it is saved; otherwise Run and Deny stay up.
+  const alwaysAllow = (cmd: string, anyFolder: boolean) => {
+    setAllowError(null);
+    void commands
+      .allowCommand(cmd, anyFolder)
+      .then((res) =>
+        res.status === "ok" ? onAnswer?.(step.id, true) : setAllowError(appErrorText(res.error)),
+      )
+      .catch((e: unknown) => setAllowError(String(e)));
+  };
 
   return (
     <div className="my-2 p-2.5 rounded-lg border border-neutral-800 bg-neutral-900/80 text-xs text-neutral-200">
@@ -126,7 +139,7 @@ export const ToolStepView = memo(function ToolStepView({
             {runCard.body}
           </pre>
           {showApproval && (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => onAnswer?.(step.id, true)}
@@ -142,27 +155,37 @@ export const ToolStepView = memo(function ToolStepView({
                 Deny
               </button>
               {command !== null && !step.hyper && (
-                <button
-                  type="button"
-                  title="Run it now and from now on in this folder without asking (Settings lists these)"
-                  onClick={() => {
-                    setAllowError(null);
-                    // Runs only once it is saved; otherwise Run and Deny stay up.
-                    void commands
-                      .allowCommand(command)
-                      .then((res) =>
-                        res.status === "ok"
-                          ? onAnswer?.(step.id, true)
-                          : setAllowError(appErrorText(res.error)),
-                      )
-                      .catch((e: unknown) => setAllowError(String(e)));
-                  }}
-                  className="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
-                >
-                  Always allow
-                </button>
+                <>
+                  <button
+                    type="button"
+                    title="Run it now and from now on in this folder without asking (Settings lists these)"
+                    onClick={() => alwaysAllow(command, false)}
+                    className="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
+                  >
+                    Always allow
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Always allow in any folder"
+                    title="Run it now and from now on in any folder without asking (Settings lists these)"
+                    onClick={() => setAskAnyFolder(true)}
+                    className="px-2.5 py-1 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 text-xs font-semibold rounded transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
+                  >
+                    Any folder
+                  </button>
+                </>
               )}
             </div>
+          )}
+          {showApproval && askAnyFolder && command !== null && (
+            <AnyFolderDialog
+              command={command}
+              onConfirm={() => {
+                setAskAnyFolder(false);
+                alwaysAllow(command, true);
+              }}
+              onCancel={() => setAskAnyFolder(false)}
+            />
           )}
           {showApproval && allowError && (
             <p role="alert" className="text-xs text-red-400">

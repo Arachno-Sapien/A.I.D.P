@@ -8,14 +8,19 @@ pub fn answer_tool(approvals: State<'_, Approvals>, id: u32, approve: bool) -> b
 }
 
 
-/// Always allow this exact command in the open folder (decision 0030).
+/// Always allow this exact command in the open folder (decision 0030), or in any
+/// folder (decision 0038).
 #[tauri::command]
 #[specta::specta]
 pub fn allow_command(
     workspace: State<'_, crate::workspace::WorkspaceState>,
     services: State<'_, crate::connections::Services>,
     command: String,
+    any_folder: bool,
 ) -> Result<(), crate::connections::AppError> {
+    if any_folder {
+        return services.allow_command(crate::db::commands::ANY_FOLDER, &command);
+    }
     let root = workspace
         .root()
         .map_err(|_| crate::connections::AppError::InvalidInput {

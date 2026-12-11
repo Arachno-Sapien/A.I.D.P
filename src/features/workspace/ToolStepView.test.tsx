@@ -16,9 +16,36 @@ import { commands } from "../../lib/bindings";
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
 });
 
 describe("ToolStepView", () => {
+  it("Any folder asks first, then allows the command everywhere and runs it", async () => {
+    const onAnswer = vi.fn();
+    render(
+      <ToolStepView
+        step={{
+          id: 12,
+          action: { tool: "runCommand", command: "git status", folder: "C:/p" },
+          needsAnswer: true,
+        }}
+        onAnswer={onAnswer}
+      />,
+    );
+    const any = () => screen.getByRole("button", { name: "Always allow in any folder" });
+
+    fireEvent.click(any());
+    expect(screen.getByRole("dialog", { name: "Allow this command in any folder?" })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(commands.allowCommand).not.toHaveBeenCalled();
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    fireEvent.click(any());
+    fireEvent.click(screen.getByRole("button", { name: "Allow in any folder" }));
+    await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(12, true));
+    expect(commands.allowCommand).toHaveBeenCalledWith("git status", true);
+  });
+
   it("a setting the model asks to change shows exactly what is saved, and waits", () => {
     const onAnswer = vi.fn();
     const { rerender } = render(
@@ -99,7 +126,7 @@ describe("ToolStepView", () => {
     render(<ToolStepView step={step} onAnswer={onAnswer} />);
     fireEvent.click(screen.getByRole("button", { name: "Always allow" }));
     await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(9, true));
-    expect(commands.allowCommand).toHaveBeenCalledWith("npm test");
+    expect(commands.allowCommand).toHaveBeenCalledWith("npm test", false);
   });
 
   it("when Always allow can't be saved, says so and leaves Run and Deny to the user", async () => {
@@ -133,7 +160,7 @@ describe("ToolStepView", () => {
     expect(screen.getByText("npm run dev")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Always allow" }));
     await vi.waitFor(() => expect(onAnswer).toHaveBeenCalledWith(11, true));
-    expect(commands.allowCommand).toHaveBeenCalledWith("npm run dev");
+    expect(commands.allowCommand).toHaveBeenCalledWith("npm run dev", false);
 
     rerender(
       <ToolStepView

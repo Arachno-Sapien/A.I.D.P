@@ -143,12 +143,12 @@ pub fn hyper_specs() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "allow_command".to_string(),
-            description: "Let one exact command run without asking in one folder from now on, also when Hyper Mode is off. The user sees it and decides. Only when the user asks for it.".to_string(),
+            description: "Let one exact command run without asking in one folder from now on, also when Hyper Mode is off. The user sees it and decides. Only when the user asks for it, and in any folder only when they say so.".to_string(),
             schema: json!({
                 "type": "object",
                 "properties": {
                     "command": { "type": "string", "description": "The exact command line." },
-                    "folder": { "type": "string", "description": "Full path of the project folder; leave out for the folder commands start in." }
+                    "folder": { "type": "string", "description": "Full path of the project folder, or * for any folder; leave out for the folder commands start in." }
                 },
                 "required": ["command"],
                 "additionalProperties": false

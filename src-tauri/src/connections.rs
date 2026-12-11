@@ -322,8 +322,20 @@ pub struct Services {
 }
 
 impl Services {
+    /// Any folder is for commands that are harmless wherever they run: one that looks
+    /// risky can be allowed in a single folder only (decision 0038).
+    pub fn check_allow(folder: &str, command: &str) -> Result<(), AppError> {
+        if folder == crate::db::commands::ANY_FOLDER && crate::tools::risky::command(command) {
+            return Err(AppError::InvalidInput {
+                message: "This command may delete, send or change something hard to undo, so it can only be allowed in one folder.".to_string(),
+            });
+        }
+        Ok(())
+    }
+
     /// Commands the user chose to always allow (decision 0030).
     pub fn allow_command(&self, folder: &str, command: &str) -> Result<(), AppError> {
+        Self::check_allow(folder, command)?;
         let conn = self.db.lock().map_err(|e| AppError::Storage {
             message: e.to_string(),
         })?;

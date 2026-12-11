@@ -8,6 +8,7 @@ use super::{
     ToolOutcome, HYPER_MAX_STEPS, MAX_STEPS, SERVER_WAIT,
 };
 use crate::connections::{AppError, Services};
+use crate::db::commands::ANY_FOLDER;
 use crate::gateway::{
     ChatEvent, ChatMessage, ChatRequest, ImageInput, ModelProvider, ProviderError, Role,
     ToolOutput, ToolRound, Usage,
@@ -930,16 +931,25 @@ pub async fn run_with_images(
                         unknown_tool(&args.out, id, &call.name, call.id, &mut results)?;
                         continue;
                     };
+                    let any = folder.as_deref() == Some(ANY_FOLDER);
                     // As the workspace names it, or it would never match there.
                     let dir = args.root.join(folder.as_deref().unwrap_or_default());
                     let found = std::fs::canonicalize(&dir).ok().filter(|d| d.is_dir());
-                    let folder = display_path(found.as_ref().unwrap_or(&dir));
+                    let folder = if any {
+                        ANY_FOLDER.to_string()
+                    } else {
+                        display_path(found.as_ref().unwrap_or(&dir))
+                    };
                     let action = ToolAction::AllowCommand {
                         command: command.clone(),
                         folder: folder.clone(),
                     };
-                    if found.is_none() {
-                        let run = error_run(format!("There is no folder {folder}."));
+                    let refused = if any {
+                        Services::check_allow(&folder, &command).err().map(settings_error)
+                    } else {
+                        found.is_none().then(|| error_run(format!("There is no folder {folder}.")))
+                    };
+                    if let Some(run) = refused {
                         card_with_result(&args.out, &mut results, id, call.id, action, run)?;
                         continue;
                     }
@@ -953,7 +963,8 @@ pub async fn run_with_images(
                             let run = match hyper.services.allow_command(&folder, &command) {
                                 Ok(()) => run::ToolRun {
                                     for_model: format!(
-                                        "Saved. That exact command now runs without asking in {folder}."
+                                        "Saved. That exact command now runs without asking in {}.",
+                                        if any { "any folder" } else { folder.as_str() }
                                     ),
                                     is_error: false,
                                     outcome: ToolOutcome::Ok {

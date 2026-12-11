@@ -39,8 +39,11 @@ export const commands = {
 	deleteEntry: (path: string) => typedError<null, WorkspaceError>(__TAURI_INVOKE("delete_entry", { path })),
 	runAgent: (surface: ChatSurface, connectionId: number, modelId: string, messages: ChatInput_Deserialize[], options: AgentOptions, onEvent: Channel<ChatEvent_Deserialize>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("run_agent", { surface, connectionId, modelId, messages, options, onEvent })),
 	answerTool: (id: number, approve: boolean) => __TAURI_INVOKE<boolean>("answer_tool", { id, approve }),
-	/**  Always allow this exact command in the open folder (decision 0030). */
-	allowCommand: (command: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("allow_command", { command })),
+	/**
+	 *  Always allow this exact command in the open folder (decision 0030), or in any
+	 *  folder (decision 0038).
+	 */
+	allowCommand: (command: string, anyFolder: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("allow_command", { command, anyFolder })),
 	listAllowedCommands: () => typedError<AllowedCommand[], AppError_Serialize>(__TAURI_INVOKE("list_allowed_commands")),
 	removeAllowedCommand: (folder: string, command: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("remove_allowed_command", { folder, command })),
 	terminalOpen: (cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_open", { cols, rows, onEvent })),
@@ -131,6 +134,7 @@ export type AgentOptions = {
 };
 
 export type AllowedCommand = {
+	/**  The folder's path, or `*` for any folder. */
 	folder: string,
 	command: string,
 };

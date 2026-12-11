@@ -2893,3 +2893,35 @@ async fn settings_tools_exist_only_in_hyper_mode() {
         server.received_requests().await.unwrap()[0].body_json().unwrap();
     assert!(!body["tools"].to_string().contains("add_mcp_server"));
 }
+
+#[tokio::test]
+async fn hyper_mode_allows_a_command_in_any_folder_unless_it_is_risky() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    let delete = if cfg!(windows) { "del /q *" } else { "rm -rf *" };
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "allow_command", json!({"command": "git status", "folder": "*"})),
+                ("c2", "allow_command", json!({"command": delete, "folder": "*"})),
+            ]),
+            sse_text("Done."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, _) =
+        hyper_run_with(&server, dir.path(), 100_000, &settings, &hub, true).await;
+
+    assert!(result.is_ok());
+    // The risky one is refused without asking.
+    assert_eq!(asked(&events), [true, false]);
+    assert!(settings.is_command_allowed("C:/anywhere", "git status").unwrap());
+    assert!(!settings.is_command_allowed("C:/anywhere", delete).unwrap());
+    // In one folder the user may still allow it.
+    settings.allow_command("C:/work", delete).unwrap();
+    assert!(!settings.is_command_allowed("C:/anywhere", delete).unwrap());
+}
