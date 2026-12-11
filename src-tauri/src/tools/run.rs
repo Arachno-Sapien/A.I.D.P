@@ -42,6 +42,26 @@ pub enum ToolInput {
     StopServer {
         server: u32,
     },
+    AddServer {
+        name: String,
+        command: String,
+    },
+    AllowCommand {
+        command: String,
+        folder: Option<String>,
+    },
+}
+
+#[derive(Deserialize)]
+struct AddServerArgs {
+    name: String,
+    command: String,
+}
+
+#[derive(Deserialize)]
+struct AllowCommandArgs {
+    command: String,
+    folder: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -175,6 +195,25 @@ pub fn parse(name: &str, input: &serde_json::Value) -> Result<ToolInput, String>
                 ToolInput::ServerOutput { server: args.server }
             } else {
                 ToolInput::StopServer { server: args.server }
+            })
+        }
+        "add_mcp_server" => {
+            let args: AddServerArgs = serde_json::from_value(input.clone())
+                .map_err(|e| format!("Invalid arguments for {name}: {e}."))?;
+            Ok(ToolInput::AddServer {
+                name: args.name,
+                command: check_command(name, args.command)?,
+            })
+        }
+        "allow_command" => {
+            let args: AllowCommandArgs = serde_json::from_value(input.clone())
+                .map_err(|e| format!("Invalid arguments for {name}: {e}."))?;
+            if args.command.trim().is_empty() {
+                return Err(format!("Invalid arguments for {name}: the command is empty."));
+            }
+            Ok(ToolInput::AllowCommand {
+                command: check_command(name, args.command)?,
+                folder: args.folder,
             })
         }
         _ => Err(format!("There is no tool named {name}.")),

@@ -499,7 +499,11 @@ export type TerminalEvent = { event: "output"; data: string } | { event: "exit" 
 
 export type Theme = "dark" | "light" | "system" | "glass" | "soft" | "cyber" | "elegant";
 
-export type ToolAction = { tool: "listFiles"; path: string } | { tool: "readFile"; path: string } | { tool: "search"; query: string; path: string } | { tool: "editFile"; path: string; before: string; after: string } | { tool: "createFile"; path: string; text: string } | { tool: "runCommand"; command: string; folder: string } | { tool: "startServer"; command: string; folder: string } | { tool: "serverOutput"; server: number } | { tool: "stopServer"; server: number } | { tool: "mcpStart"; server: string } | { tool: "mcpTool"; server: string; name: string; arguments: string } | { tool: "invalid"; name: string };
+export type ToolAction = { tool: "listFiles"; path: string } | { tool: "readFile"; path: string } | { tool: "search"; query: string; path: string } | { tool: "editFile"; path: string; before: string; after: string } | { tool: "createFile"; path: string; text: string } | { tool: "runCommand"; command: string; folder: string } | { tool: "startServer"; command: string; folder: string } | { tool: "serverOutput"; server: number } | { tool: "stopServer"; server: number } | { tool: "mcpStart"; server: string } | { tool: "mcpTool"; server: string; name: string; arguments: string } | 
+/**  An outside tool server the model asks to add (decision 0037). */
+{ tool: "addServer"; name: string; command: string } | 
+/**  A command the model asks to let run without asking in a folder (decision 0037). */
+{ tool: "allowCommand"; command: string; folder: string } | { tool: "invalid"; name: string };
 
 export type ToolOutcome = ToolOutcome_Serialize | ToolOutcome_Deserialize;
 

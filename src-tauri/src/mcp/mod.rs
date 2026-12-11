@@ -181,21 +181,24 @@ impl Services {
         crate::db::mcp::list(&conn).map_err(AppError::from)
     }
 
-    pub fn add_mcp_server(&self, name: &str, command: &str) -> Result<ServerConfig, AppError> {
+    /// The command trimmed, if a server with this name and command can be added.
+    pub fn check_new_mcp_server(&self, name: &str, command: &str) -> Result<String, AppError> {
         check_server_name(name).map_err(|message| AppError::InvalidInput { message })?;
         let command =
             check_command(command).map_err(|message| AppError::InvalidInput { message })?;
-        let conn = self.db.lock().map_err(|e| AppError::Storage {
-            message: e.to_string(),
-        })?;
-        if crate::db::mcp::list(&conn)?
-            .iter()
-            .any(|s| s.name == name)
-        {
+        if self.mcp_servers()?.iter().any(|s| s.name == name) {
             return Err(AppError::InvalidInput {
                 message: "A server with that name already exists.".to_string(),
             });
         }
+        Ok(command)
+    }
+
+    pub fn add_mcp_server(&self, name: &str, command: &str) -> Result<ServerConfig, AppError> {
+        let command = self.check_new_mcp_server(name, command)?;
+        let conn = self.db.lock().map_err(|e| AppError::Storage {
+            message: e.to_string(),
+        })?;
         let id = crate::db::mcp::add(&conn, name, &command)?;
         Ok(ServerConfig {
             id,

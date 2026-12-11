@@ -5,6 +5,7 @@ mod common;
 use aidp_lib::gateway::{
     openai_compat::OpenAiCompat, ChatEvent, ChatMessage, ProviderError, Role,
 };
+use aidp_lib::connections::Services;
 use aidp_lib::mcp::hub::Hub;
 use aidp_lib::mcp::ServerConfig;
 use aidp_lib::tools::agent::{run, AgentRun, McpAccess};
@@ -2472,13 +2473,37 @@ async fn a_refused_effort_is_not_resent_in_later_steps() {
     assert!(!usage.effort_ignored);
 }
 
+type HyperRun = (
+    Result<aidp_lib::gateway::Usage, ProviderError>,
+    Vec<ChatEvent>,
+    Vec<serde_json::Value>,
+);
+
+fn services() -> Services {
+    let conn = aidp_lib::db::open_in_memory().unwrap();
+    let keys = Arc::new(aidp_lib::secrets::MemoryStore::default());
+    Services::new(conn, keys, reqwest::Client::new())
+}
+
 /// A Hyper Mode run (decision 0036) whose home folder is `root`. Every step that asks
 /// is declined.
-async fn hyper_run(
+async fn hyper_run(server: &MockServer, root: &std::path::Path, history_limit: usize) -> HyperRun {
+    let dir = TempDir::new();
+    let hub = Hub::new(dir.path().to_path_buf());
+    let result = hyper_run_with(server, root, history_limit, &services(), &hub, false).await;
+    hub.stop_all().await;
+    result
+}
+
+/// `hyper_run` with its settings and outside tools, answering every step that asks.
+async fn hyper_run_with(
     server: &MockServer,
     root: &std::path::Path,
     history_limit: usize,
-) -> (Result<aidp_lib::gateway::Usage, ProviderError>, Vec<ChatEvent>, Vec<serde_json::Value>) {
+    services: &Services,
+    hub: &Hub,
+    approve: bool,
+) -> HyperRun {
     let p = make_provider(server);
     let (channel, events) = capture();
     let approvals = Approvals::new();
@@ -2498,6 +2523,7 @@ async fn hyper_run(
         text_limit: aidp_lib::tools::READ_LIMIT,
         review_at_end: false,
         hyper: Some(aidp_lib::tools::agent::Hyper {
+            services,
             home: fs::canonicalize(root).unwrap(),
             history_limit,
         }),
@@ -2505,21 +2531,24 @@ async fn hyper_run(
         command_allowed: &|_| false,
         vision: false,
         servers: None,
-        mcp: None,
+        mcp: Some(McpAccess {
+            hub,
+            servers: services.mcp_servers().unwrap(),
+        }),
     });
-    let decline = async {
+    let answer = async {
         loop {
             tokio::time::sleep(Duration::from_millis(20)).await;
             for ev in events.lock().unwrap().iter() {
                 if let ChatEvent::ToolCall { id, needs_answer: true, .. } = ev {
-                    approvals.answer(*id, false);
+                    approvals.answer(*id, approve);
                 }
             }
         }
     };
     let result = tokio::select! {
         r = run => r,
-        () = decline => unreachable!(),
+        () = answer => unreachable!(),
     };
     let requests = server.received_requests().await.unwrap();
     let bodies = requests.iter().map(|r| r.body_json().unwrap()).collect();
@@ -2664,4 +2693,203 @@ async fn hyper_mode_does_not_wait_out_a_long_rate_limit() {
         Err(ProviderError::RateLimited { retry_after_secs: Some(3600) })
     );
     assert_eq!(bodies.len(), 1);
+}
+
+fn fake_command() -> String {
+    format!("node \"{MCP_FIXTURE}\" normal")
+}
+
+#[tokio::test]
+async fn hyper_mode_adds_an_outside_tool_and_uses_it_in_the_same_task() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[("c1", "add_mcp_server", json!({"name": "fake", "command": fake_command()}))]),
+            sse_tool_calls(&[("c2", "mcp__fake__echo", json!({"text": "hello"}))]),
+            sse_text("Done."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, bodies) =
+        hyper_run_with(&server, dir.path(), 100_000, &settings, &hub, true).await;
+    hub.stop_all().await;
+
+    assert!(result.is_ok(), "got: {result:?}");
+    // Both ask: adding it, and then its first call.
+    assert_eq!(asked(&events), [true, true]);
+    let saved = settings.mcp_servers().unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!((saved[0].name.as_str(), saved[0].enabled), ("fake", true));
+    assert!(!saved[0].auto_approve, "its calls must still ask");
+
+    let offers = |body: &serde_json::Value| {
+        let tools = body["tools"].as_array().unwrap();
+        tools.iter().any(|t| t["function"]["name"] == "mcp__fake__echo")
+    };
+    assert!(!offers(&bodies[0]));
+    assert!(offers(&bodies[1]));
+    let last = bodies[2]["messages"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["content"], "hello");
+}
+
+#[tokio::test]
+async fn hyper_mode_adds_nothing_the_user_declines() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "add_mcp_server", json!({"name": "fake", "command": fake_command()})),
+                ("c2", "allow_command", json!({"command": "npm test"})),
+            ]),
+            sse_text("You declined."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, _) =
+        hyper_run_with(&server, dir.path(), 100_000, &settings, &hub, false).await;
+
+    assert!(result.is_ok());
+    assert_eq!(asked(&events), [true, true]);
+    assert!(settings.mcp_servers().unwrap().is_empty());
+    assert!(settings.allowed_commands().unwrap().is_empty());
+    // It never ran, either.
+    assert!(!mcp_dir.path().join("fake").exists());
+}
+
+#[tokio::test]
+async fn hyper_mode_keeps_no_outside_tool_that_does_not_start() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    settings.add_mcp_server("taken", "node x").unwrap();
+    let id = settings.mcp_servers().unwrap()[0].id;
+    settings.set_mcp_server_enabled(id, false).unwrap();
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "add_mcp_server", json!({"name": "broken", "command": "exit 1"})),
+                ("c2", "add_mcp_server", json!({"name": "taken", "command": fake_command()})),
+                ("c3", "add_mcp_server", json!({"name": "Bad Name", "command": fake_command()})),
+            ]),
+            sse_text("None of them worked."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, _) =
+        hyper_run_with(&server, dir.path(), 100_000, &settings, &hub, true).await;
+    hub.stop_all().await;
+
+    assert!(result.is_ok());
+    // A name that can't be added is refused without asking.
+    assert_eq!(asked(&events), [true, false, false]);
+    let names: Vec<String> =
+        settings.mcp_servers().unwrap().into_iter().map(|s| s.name).collect();
+    assert_eq!(names, ["taken"]);
+    let failed = events
+        .iter()
+        .filter(|e| matches!(e, ChatEvent::ToolResult { outcome: ToolOutcome::Error { .. }, .. }))
+        .count();
+    assert_eq!(failed, 3);
+}
+
+#[tokio::test]
+async fn hyper_mode_allows_a_command_in_the_folder_the_workspace_would_use() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    fs::create_dir(dir.path().join("site")).unwrap();
+    let site = fs::canonicalize(dir.path().join("site")).unwrap();
+    let shown = aidp_lib::workspace::display_path(&site);
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "allow_command", json!({"command": "npm test", "folder": shown})),
+                ("c2", "allow_command", json!({"command": "npm test", "folder": "nowhere"})),
+            ]),
+            sse_text("Done."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, _) =
+        hyper_run_with(&server, dir.path(), 100_000, &settings, &hub, true).await;
+
+    assert!(result.is_ok());
+    assert_eq!(asked(&events), [true, false]);
+    assert!(settings.is_command_allowed(&shown, "npm test").unwrap());
+    assert_eq!(settings.allowed_commands().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn settings_tools_exist_only_in_hyper_mode() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[
+                ("c1", "add_mcp_server", json!({"name": "fake", "command": fake_command()})),
+                ("c2", "allow_command", json!({"command": "npm test"})),
+            ]),
+            sse_text("No such tools."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let p = make_provider(&server);
+    let (channel, events) = capture();
+    let approvals = Approvals::new();
+    let result = run(AgentRun {
+        provider: &p,
+        model: "test-model".into(),
+        messages: vec![ChatMessage {
+            role: Role::User,
+            content: "Add a tool".into(),
+        }],
+        root: dir.path().to_path_buf(),
+        approvals: &approvals,
+        out: channel,
+        cancel: CancellationToken::new(),
+        command_timeout: Duration::from_secs(5),
+        local: Default::default(),
+        text_limit: aidp_lib::tools::READ_LIMIT,
+        review_at_end: true,
+        hyper: None,
+        run_commands: true,
+        command_allowed: &|_| false,
+        vision: false,
+        servers: None,
+        mcp: Some(McpAccess {
+            hub: &hub,
+            servers: Vec::new(),
+        }),
+    })
+    .await;
+
+    assert!(result.is_ok());
+    let events = events.lock().unwrap().clone();
+    assert_eq!(asked(&events), [false, false]);
+    assert!(events.iter().all(|e| !matches!(
+        e,
+        ChatEvent::ToolCall { action: ToolAction::AddServer { .. } | ToolAction::AllowCommand { .. }, .. }
+    )));
+    let body: serde_json::Value =
+        server.received_requests().await.unwrap()[0].body_json().unwrap();
+    assert!(!body["tools"].to_string().contains("add_mcp_server"));
 }

@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-10 by Claude Code (Opus 5.5)
+Updated: 2026-12-11 by Claude Code (Opus 5.5)
 
 ## Current milestone: M6 v0.1 release
 
@@ -133,6 +133,8 @@ Embedding models filtered 2026-12-05 by Claude Code (Opus 5.5), the human's "fil
 Local app start done 2026-12-05 by Claude Code (Opus 5.5), the human's "Yes, build both" (decision 0035): Stopped cards on the Models screen when LM Studio/Bionic or Jan is installed with its server off. Start runs `~/.lmstudio/bin/lms server start` (`local_apps.rs`, commands `stopped_local_apps`/`start_local_app`); Jan gets Open Jan plus where to start its server, and Check again. Live: Bionic's server stopped, `live_start_lm_studio_server` started it (3.5 s, 2 models). Open Jan not pressed live (Jan found at its install path, server off). Details: `log/2026-12-05-m6-local-app-start.md`. The human checked it in the app on 2026-12-05: "it works". Released as `0.1.0-rc.13` on the human's "push & publish" (2026-12-05): commit `e041168`, CI run 47520444188 green on three OSes, release run 47520899656 passed; every `.sig` and `latest.json` entry signed by key EE9A69E11D7D346C; `v0.1.0-rc.13` published 2026-12-05 12:52 UTC as a normal release, `latest.json` serves 0.1.0-rc.13. Next step: the human confirms the installed app updates to rc.13.
 
 Hyper Mode (decision 0036) done 2026-12-10 by Claude Code (Opus 5.5), the human's "Whole PC", on branch `m6-hyper-mode`: switch in Chat and Workspace, `options.hyper` in `run_agent`, risk check in `tools/risky.rs`. Plan: `docs/superpowers/plans/2026-12-10-m6-hyper-mode.md`. Gate green; live check with a local model passed (`log/2026-12-10-m6-hyper-mode.md`). Not pushed. Next step: the human tries it and decides on merging `m6-hyper-mode` into main.
+
+Hyper Mode settings tools (decision 0037) done 2026-12-11 by Claude Code (Opus 5.5), the human's "Yes, build it", on `m6-hyper-mode`: `add_mcp_server` and `allow_command` in `tools/agent.rs`, each behind one click. Gate green, live check passed (`log/2026-12-11-m6-hyper-mode-settings.md`). Next step: the human tries it and decides on merging.
 
 ## Next 3 tasks
 

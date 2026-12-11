@@ -139,6 +139,7 @@ pub async fn run_agent(
     let text_limit = crate::tools::text_budget(context);
     let hyper = if options.hyper {
         Some(crate::tools::agent::Hyper {
+            services: &services,
             home: home()?,
             history_limit: crate::tools::history_budget(context),
         })

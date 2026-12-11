@@ -35,6 +35,10 @@ function stepLabel(action: ToolAction, inChat: boolean): string {
       return `Start outside tools: ${action.server}`;
     case "mcpTool":
       return `${action.server}: ${action.name}`;
+    case "addServer":
+      return `Add outside tool: ${action.name}`;
+    case "allowCommand":
+      return "Always allow a command";
     case "invalid":
       return `Unknown tool call ${action.name}`;
   }
@@ -75,6 +79,24 @@ export const ToolStepView = memo(function ToolStepView({
             subtitle: `Outside tool. This is sent to ${step.action.server}:`,
             body: step.action.arguments,
           }
+        : step.action.tool === "addServer"
+          ? {
+              subtitle:
+                "A program that runs as you, now and whenever the agent needs it. You can remove it in Settings → Outside tools.",
+              body: step.action.command,
+            }
+          : step.action.tool === "allowCommand"
+            ? {
+                subtitle: `Runs without asking from now on, also with Hyper Mode off, in ${step.action.folder}. You can remove it in Settings.`,
+                body: step.action.command,
+              }
+            : null;
+  // The model asks to change A.I.D.P's own settings (decision 0037).
+  const settingLabel =
+    step.action.tool === "addServer"
+      ? "Add"
+      : step.action.tool === "allowCommand"
+        ? "Always allow"
         : null;
 
   return (
@@ -89,7 +111,7 @@ export const ToolStepView = memo(function ToolStepView({
         )}
       </div>
 
-      {showApproval && step.hyper && step.action.tool !== "mcpTool" && (
+      {showApproval && step.hyper && step.action.tool !== "mcpTool" && !settingLabel && (
         <p className="mt-2 text-xs text-amber-300">
           Hyper Mode asks before this one: it may delete, send or change something that is
           hard to undo.
@@ -110,7 +132,7 @@ export const ToolStepView = memo(function ToolStepView({
                 onClick={() => onAnswer?.(step.id, true)}
                 className="px-2.5 py-1 bg-green-600 hover:bg-green-500 text-white text-xs font-semibold rounded transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
               >
-                Run
+                {settingLabel ?? "Run"}
               </button>
               <button
                 type="button"

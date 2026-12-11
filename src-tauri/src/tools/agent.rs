@@ -4,9 +4,10 @@ use super::risky;
 use super::run;
 use super::servers::Servers;
 use super::{
-    agent_system_for, head, hyper_system, server_specs, show_arguments, specs_for, ToolAction,
+    agent_system_for, head, hyper_specs, hyper_system, server_specs, show_arguments, specs_for, ToolAction,
     ToolOutcome, HYPER_MAX_STEPS, MAX_STEPS, SERVER_WAIT,
 };
+use crate::connections::{AppError, Services};
 use crate::gateway::{
     ChatEvent, ChatMessage, ChatRequest, ImageInput, ModelProvider, ProviderError, Role,
     ToolOutput, ToolRound, Usage,
@@ -54,10 +55,12 @@ pub struct AgentRun<'a> {
     pub mcp: Option<McpAccess<'a>>,
     /// Hyper Mode (decision 0036): everything but the risky steps goes ahead, whatever
     /// `review_at_end` and `run_commands` say. The caller sets a longer `command_timeout`.
-    pub hyper: Option<Hyper>,
+    pub hyper: Option<Hyper<'a>>,
 }
 
-pub struct Hyper {
+pub struct Hyper<'a> {
+    /// Where the settings the model may ask to change are kept (decision 0037).
+    pub services: &'a Services,
     /// The user's home folder, canonical: writes to its settings folders still ask.
     pub home: PathBuf,
     /// How many characters of this run's own steps the model gets back.
@@ -188,6 +191,14 @@ fn error_run(message: String) -> run::ToolRun {
     }
 }
 
+/// Why a setting wasn't saved, for the model and the card.
+fn settings_error(err: AppError) -> run::ToolRun {
+    error_run(match err {
+        AppError::InvalidInput { message } => message,
+        _ => "A.I.D.P couldn't save that setting.".to_string(),
+    })
+}
+
 /// A call with an invalid name or arguments: an Invalid card and the error.
 fn invalid(
     out: &Channel<ChatEvent>,
@@ -220,20 +231,24 @@ pub async fn run(args: AgentRun<'_>) -> Result<Usage, ProviderError> {
 
 /// `run`, with `images[i]` attached to `args.messages[i]` (decision 0019).
 pub async fn run_with_images(
-    args: AgentRun<'_>,
+    mut args: AgentRun<'_>,
     images: Vec<Vec<ImageInput>>,
 ) -> Result<Usage, ProviderError> {
     let mut specs_list = specs_for(args.command_timeout);
     if args.servers.is_some() {
         specs_list.extend(server_specs());
     }
+    if args.hyper.is_some() {
+        specs_list.extend(hyper_specs());
+    }
     let builtin_count = specs_list.len();
     // Lives until the run ends, so the idle stop can't take a server away mid-run.
     // Taken before the starts, so a Test in Settings sees this run and leaves them up.
-    let _hold = args.mcp.as_ref().map(|mcp| {
+    let mut holds = Vec::new();
+    if let Some(mcp) = &args.mcp {
         let ids: Vec<u32> = mcp.servers.iter().filter(|s| s.enabled).map(|s| s.id).collect();
-        mcp.hub.hold(&ids)
-    });
+        holds.push(mcp.hub.hold(&ids));
+    }
     if let Some(mcp) = &args.mcp {
         let mut enabled_ids = Vec::new();
         for server in mcp.servers.iter().filter(|s| s.enabled) {
@@ -288,7 +303,7 @@ pub async fn run_with_images(
     let mut full_messages = vec![ChatMessage {
         role: Role::System,
         content: if args.hyper.is_some() {
-            hyper_system(outside, &display_path(&args.root))
+            hyper_system(&display_path(&args.root))
         } else {
             agent_system_for(outside, args.review_at_end)
         },
@@ -818,6 +833,137 @@ pub async fn run_with_images(
                                 finish(&args.out, &mut results, id, call.id, err_run)?;
                             }
                         },
+                        Answer::No => {
+                            finish(&args.out, &mut results, id, call.id, run::declined(true))?;
+                        }
+                        Answer::Stopped => {
+                            let _ = args.out.send(ChatEvent::ToolResult {
+                                id,
+                                outcome: ToolOutcome::Stopped,
+                            });
+                            return Err(ProviderError::Cancelled);
+                        }
+                    }
+                }
+                run::ToolInput::AddServer { name, command } => {
+                    let (Some(hyper), Some(mcp)) = (&args.hyper, args.mcp.as_mut()) else {
+                        unknown_tool(&args.out, id, &call.name, call.id, &mut results)?;
+                        continue;
+                    };
+                    let action = ToolAction::AddServer {
+                        name: name.clone(),
+                        command: command.clone(),
+                    };
+                    if let Err(err) = hyper.services.check_new_mcp_server(&name, &command) {
+                        let run = settings_error(err);
+                        card_with_result(&args.out, &mut results, id, call.id, action, run)?;
+                        continue;
+                    }
+
+                    let rx = args.approvals.register(id);
+                    args.out
+                        .send(ChatEvent::ToolCall { id, action, needs_answer: true })
+                        .map_err(|_| ProviderError::Cancelled)?;
+                    match args.approvals.wait(id, rx, &args.cancel).await {
+                        Answer::Yes => {
+                            let config = match hyper.services.add_mcp_server(&name, &command) {
+                                Ok(config) => config,
+                                Err(err) => {
+                                    let run = settings_error(err);
+                                    finish(&args.out, &mut results, id, call.id, run)?;
+                                    continue;
+                                }
+                            };
+                            holds.push(mcp.hub.hold(&[config.id]));
+                            match mcp.hub.start(&config, &args.cancel).await {
+                                Ok(n) => {
+                                    let specs = mcp.hub.specs(&[config.id]).await;
+                                    let names: Vec<&str> =
+                                        specs.iter().map(|s| s.name.as_str()).collect();
+                                    let run = run::ToolRun {
+                                        for_model: format!(
+                                            "Added and started. Its tools, which you can call from now on: {}",
+                                            names.join(", ")
+                                        ),
+                                        is_error: false,
+                                        outcome: ToolOutcome::Ok {
+                                            summary: format!("Added: {n} tools"),
+                                        },
+                                    };
+                                    specs_list.extend(specs);
+                                    mcp.servers.push(config);
+                                    finish(&args.out, &mut results, id, call.id, run)?;
+                                }
+                                Err(err) => {
+                                    // Nothing that doesn't start stays in the settings.
+                                    mcp.hub.stop(config.id).await;
+                                    let _ = hyper.services.delete_mcp_server(config.id);
+                                    if err == McpError::Stopped {
+                                        let _ = args.out.send(ChatEvent::ToolResult {
+                                            id,
+                                            outcome: ToolOutcome::Stopped,
+                                        });
+                                        return Err(ProviderError::Cancelled);
+                                    }
+                                    let message = head(
+                                        &format!("It was not added. {err}"),
+                                        crate::tools::OUTPUT_LIMIT.min(args.text_limit),
+                                    );
+                                    finish(&args.out, &mut results, id, call.id, error_run(message))?;
+                                }
+                            }
+                        }
+                        Answer::No => {
+                            finish(&args.out, &mut results, id, call.id, run::declined(true))?;
+                        }
+                        Answer::Stopped => {
+                            let _ = args.out.send(ChatEvent::ToolResult {
+                                id,
+                                outcome: ToolOutcome::Stopped,
+                            });
+                            return Err(ProviderError::Cancelled);
+                        }
+                    }
+                }
+                run::ToolInput::AllowCommand { command, folder } => {
+                    let Some(hyper) = &args.hyper else {
+                        unknown_tool(&args.out, id, &call.name, call.id, &mut results)?;
+                        continue;
+                    };
+                    // As the workspace names it, or it would never match there.
+                    let dir = args.root.join(folder.as_deref().unwrap_or_default());
+                    let found = std::fs::canonicalize(&dir).ok().filter(|d| d.is_dir());
+                    let folder = display_path(found.as_ref().unwrap_or(&dir));
+                    let action = ToolAction::AllowCommand {
+                        command: command.clone(),
+                        folder: folder.clone(),
+                    };
+                    if found.is_none() {
+                        let run = error_run(format!("There is no folder {folder}."));
+                        card_with_result(&args.out, &mut results, id, call.id, action, run)?;
+                        continue;
+                    }
+
+                    let rx = args.approvals.register(id);
+                    args.out
+                        .send(ChatEvent::ToolCall { id, action, needs_answer: true })
+                        .map_err(|_| ProviderError::Cancelled)?;
+                    match args.approvals.wait(id, rx, &args.cancel).await {
+                        Answer::Yes => {
+                            let run = match hyper.services.allow_command(&folder, &command) {
+                                Ok(()) => run::ToolRun {
+                                    for_model: format!(
+                                        "Saved. That exact command now runs without asking in {folder}."
+                                    ),
+                                    is_error: false,
+                                    outcome: ToolOutcome::Ok {
+                                        summary: "Saved".to_string(),
+                                    },
+                                },
+                                Err(err) => settings_error(err),
+                            };
+                            finish(&args.out, &mut results, id, call.id, run)?;
+                        }
                         Answer::No => {
                             finish(&args.out, &mut results, id, call.id, run::declined(true))?;
                         }

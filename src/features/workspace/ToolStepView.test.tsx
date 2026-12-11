@@ -19,6 +19,47 @@ afterEach(() => {
 });
 
 describe("ToolStepView", () => {
+  it("a setting the model asks to change shows exactly what is saved, and waits", () => {
+    const onAnswer = vi.fn();
+    const { rerender } = render(
+      <ToolStepView
+        step={{
+          id: 3,
+          action: { tool: "addServer", name: "browser", command: "npx -y @playwright/mcp" },
+          needsAnswer: true,
+          hyper: true,
+        }}
+        onAnswer={onAnswer}
+      />,
+    );
+    expect(screen.getByText("Add outside tool: browser")).toBeDefined();
+    expect(screen.getByText("npx -y @playwright/mcp")).toBeDefined();
+    // Not the note for risky commands: this is not about deleting anything.
+    expect(screen.queryByText(/Hyper Mode asks before this one/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onAnswer).toHaveBeenLastCalledWith(3, true);
+
+    rerender(
+      <ToolStepView
+        step={{
+          id: 4,
+          action: { tool: "allowCommand", command: "npm test", folder: "C:/p" },
+          needsAnswer: true,
+          hyper: true,
+        }}
+        onAnswer={onAnswer}
+      />,
+    );
+    expect(screen.getByText("npm test")).toBeDefined();
+    expect(screen.getByText(/in C:\/p\./)).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+    expect(onAnswer).toHaveBeenLastCalledWith(4, false);
+    fireEvent.click(screen.getByRole("button", { name: "Always allow" }));
+    expect(onAnswer).toHaveBeenLastCalledWith(4, true);
+    // Rust saves it once the answer arrives; the card doesn't save it too.
+    expect(commands.allowCommand).not.toHaveBeenCalled();
+  });
+
   it("in Chat a server is stopped from its card, but never another with its old number", async () => {
     const step: ToolStep = {
       id: 1,

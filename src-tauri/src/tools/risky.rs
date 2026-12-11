@@ -48,6 +48,9 @@ const PHRASES: &[&str] = &[
     "net stop", "net use", "sc config", "sc create", "sc stop", "msiexec x", "drop table",
     "drop database", "terraform apply", "login data", "curl sh", "curl bash", "wget sh",
     "wget bash",
+    // A.I.D.P's own settings: a server or always-allowed command planted there would
+    // outlast Hyper Mode (decision 0037).
+    "aidp db", "aidp desktop",
 ];
 
 /// A download tool with one of these, or with a flag in `SEND_FLAGS`, sends something.
@@ -178,6 +181,9 @@ mod tests {
             "git -C app push origin main",
             "npm publish",
             "type .env",
+            "sqlite3 %APPDATA%\\com.aidp.desktop\\aidp.db",
+            "cd %APPDATA%\\com.aidp.desktop",
+            "python -c \"import sqlite3; sqlite3.connect('../aidp.db')\"",
             "type %USERPROFILE%\\.ssh\\id_ed25519",
             "copy server.pem x",
             "echo x > \"Start Menu\\Programs\\Startup\\x.bat\"",

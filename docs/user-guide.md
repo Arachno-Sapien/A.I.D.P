@@ -196,6 +196,7 @@ It stays on until you click it again or close the app (in Workspace, also until 
 
 - **Where it works:** in Chat it starts in your home folder; in Workspace, in the folder you opened. Its commands can reach the rest of your computer. Windows may still show its own administrator prompt for an install: that click is yours.
 - **What still asks:** steps that look risky, such as deleting, ending programs, changing system settings, sending or publishing something, or reading a secret file. Outside tools keep their own **Run without asking** setting.
+- **Adding tools and commands for you:** ask for one, such as *"Add an MCP tool that can search the web"* or *"Always allow `npm test` in my project folder"*. A card shows exactly what will be saved; click **Add** or **Always allow**, or **Deny**. A new tool works right away. Both stay after Hyper Mode is off, so read the card first; you can remove them in **Settings**.
 - **The risk:** the check for risky steps goes by names and can't catch everything, and nothing walls the AI in. A web page or file it reads could trick it into doing harm. Keep a backup of what matters, use a model you trust, and don't leave it on when you don't need it.
 - **Undo:** in Workspace you get the list of changed files to **Keep** or **Undo** when it finishes. In Chat there is no undo.
 - **Cost:** a long task sends many messages to the model, so it uses many more tokens than chatting.

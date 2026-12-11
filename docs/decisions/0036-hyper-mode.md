@@ -23,7 +23,7 @@ Option 1. One **Hyper Mode** switch, in Chat and in the Workspace AI panel. Off 
 - **What still asks** (`tools/risky.rs`), always, with no Always allow:
   - commands that name something that deletes, ends programs, changes disks, accounts, the registry, services or scheduled tasks, asks for administrator rights, runs hidden or downloaded code, sends data out, publishes, or touches a secret-looking file;
   - edits and new files in a dot folder, `AppData` or `Library` in the home folder, where startup programs, shell profiles and keys live.
-- **Outside tools are unchanged:** each server keeps its own Run without asking setting (decision 0029).
+- **Outside tools are unchanged:** each server keeps its own Run without asking setting (decision 0029). The model can ask to add one since decision 0037.
 - Characters that would make a card read differently from what runs are still refused, as are secret files and `.git` in the file tools.
 
 ## Why

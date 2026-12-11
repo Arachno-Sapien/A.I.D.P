@@ -224,7 +224,7 @@ On Linux, the keyring needs a Secret Service (GNOME Keyring or KWallet). If none
 
 ### Outside tool security (word for word from the design doc; do not weaken)
 
-1. **The user adds every server.** Servers are added by hand in Settings. The app never reads server settings from the opened folder, and a model can't add, change or start one that the user didn't enable.
+1. **The user adds every server.** Servers are added by hand in Settings, or in **Hyper Mode** by the user clicking **Add** on a card where the model proposes one and its exact command shows (decision 0037). The app never reads server settings from the opened folder, and a model can't add, change or start one that the user didn't enable.
 2. **Every call is approved.** The user sees the server, the tool and the exact arguments before each call, unless the user turns on **Run without asking** for that server in Settings (decision 0029): then each call still shows on a card and runs without asking. Model commands follow workspace rule 4.
 3. **Descriptions and results are data.** Tool descriptions and results from a server are untrusted. Instructions inside them never skip an approval.
 4. **Servers run outside the folder, as the user.** The app says so when one is added. A server starts only when an agent run needs it or the user tests it, runs in its own folder under the app's data folder, and is stopped with the app, when it is turned off or removed, and after 10 idle minutes.
