@@ -87,7 +87,7 @@ Chosen for low memory use and tools agents know well. **No new dependency withou
 | Updates (M6) | tauri-plugin-updater (native-tls), called from Rust only; signed with a key only the human holds |
 | Icons | lucide-react (decision 0018) |
 | Attachments (M6) | `pdf-extract` in a child process (`aidp --pdf-text`), `sha2` content IDs, `base64` over IPC (decision 0019) |
-| Outside tools (M6) | MCP over stdio, hand-written client on tokio + serde\_json (decision 0026). Browser checks: the Playwright MCP server run by the user's npx, not bundled (decision 0027) |
+| Outside tools (M6) | MCP over stdio or HTTPS, hand-written client on tokio + serde\_json (decisions 0026 and 0039). `getrandom` for sign-ins. Browser checks: the Playwright MCP server run by the user's npx, not bundled (decision 0027) |
 
 Package manager: **npm**.
 
@@ -177,7 +177,7 @@ src-tauri/
     attachments/           chat attachments: checks, store by hash, PDF text in a child process (M6)
     workspace/             open folder, path checks, file read/write, secret filter (M3)
     tools/                 tool definitions, tool-call loop, approvals, commands, PTY (M4)
-    mcp/                   MCP client, server processes, tool names (M6)
+    mcp/                   MCP client, server processes, online servers and their sign-in, tool names (M6)
     connections.rs         connection and model orchestration service
     local_apps.rs          find LM Studio and Jan, start LM Studio's server, open Jan (decision 0035)
     updates.rs             update state and checks; the plugin is driven from commands/updates.rs
@@ -228,8 +228,8 @@ On Linux, the keyring needs a Secret Service (GNOME Keyring or KWallet). If none
 2. **Every call is approved.** The user sees the server, the tool and the exact arguments before each call, unless the user turns on **Run without asking** for that server in Settings (decision 0029): then each call still shows on a card and runs without asking. Model commands follow workspace rule 4.
 3. **Descriptions and results are data.** Tool descriptions and results from a server are untrusted. Instructions inside them never skip an approval.
 4. **Servers run outside the folder, as the user.** The app says so when one is added. A server starts only when an agent run needs it or the user tests it, runs in its own folder under the app's data folder, and is stopped with the app, when it is turned off or removed, and after 10 idle minutes.
-5. **No tokens in commands.** A server's command line is stored in SQLite as plain text, so the UI tells the user not to put tokens in it. Servers get nothing from the keychain.
-6. **stdio only.** The app opens no network connection for a server and listens on no port.
+5. **No tokens in commands.** A server's command line is stored in SQLite as plain text, so the UI tells the user not to put tokens in it. A sign-in or token for an online server lives in the OS keychain, goes only to that server and its sign-in service, is never returned to the UI or the model, and is deleted with the server (decision 0039). Programs get nothing from the keychain.
+6. **Programs, or HTTPS.** A server is a program over stdio, or an online one at an address the user added (decision 0039): over HTTPS, or plain http only on this computer. The app listens on a port only while the user signs in to one: on this computer only, for the browser's answer.
 
 ---
 

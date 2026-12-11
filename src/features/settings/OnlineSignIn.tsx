@@ -70,7 +70,7 @@ export function OnlineSignIn({ server, onChange }: OnlineSignInProps) {
         </div>
       ) : server.signedIn ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-300">
-          <span>Signed in</span>
+          <span>Sign-in saved</span>
           <button
             type="button"
             aria-label={`Sign out of ${server.name}`}

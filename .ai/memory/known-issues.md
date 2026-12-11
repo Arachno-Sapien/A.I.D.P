@@ -102,6 +102,9 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 - **2026-12-10 · Small local models claim work they didn't do.** On a later message the model sees its own earlier replies as text only, without their tool calls, and can answer "deleted" without calling a tool (seen with qwen3-vl:4b). The Hyper Mode prompt says only tool calls change anything; check the cards, not the sentence.
 - **2026-12-10 · Testing the app without touching the user's chats.** `npm run tauri dev -- --config <file>` with `{"identifier":"com.aidp.hypertest"}` gives it its own data folder; `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9333` lets a script drive the window. Delete the data folder and stop `aidp.exe` and Vite after.
 
+- **2026-12-12 · The test app shares the real keychain.** `--config` with another identifier gives a test run its own database, but `secrets.rs` always uses the service name `com.aidp.desktop`. Deleting a *connection* or an online *server* in a test run deletes the real entry with the same id. Never delete connections there; check `cmdkey /list` after.
+- **2026-12-12 · Figma's online MCP server** answers 403 to app registration: it takes only clients Figma has approved. GitHub's has no registration at all (token only).
+
 ## From docs, not yet seen here (check when you get there)
 
 - **Streaming parsers:** network chunks don't line up with lines. Buffer bytes and split on newlines before parsing. OpenAI-compatible APIs send SSE `data:` lines ending with `data: [DONE]`; Anthropic sends SSE with named `event:` lines; Ollama `/api/chat` streams NDJSON (one JSON object per line). The OpenAI-compatible and Anthropic adapters share `gateway/sse.rs` and `read_sse` in `gateway/http.rs` (tested with split UTF-8 and `event:` lines); Ollama (M5) still needs an NDJSON reader.
