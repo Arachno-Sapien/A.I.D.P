@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.15] - 2026-12-11
+
 ### Added
 - **Any folder for allowed commands:** an **Any folder** button beside **Always allow**, and on each command in Settings, lets a command run without asking in every folder you open. It asks first, and commands that look risky can't use it.
 
