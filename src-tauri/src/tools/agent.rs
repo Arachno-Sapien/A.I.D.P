@@ -895,6 +895,17 @@ pub async fn run_with_images(
                                     mcp.servers.push(config);
                                     finish(&args.out, &mut results, id, call.id, run)?;
                                 }
+                                // Nothing is wrong with it: the user signs in to it in Settings.
+                                Err(McpError::SignIn) => {
+                                    let run = run::ToolRun {
+                                        for_model: "Added, but the user has to sign in before anyone can use it. Ask them to open Settings, find it under Outside tools and choose Sign in or Use a token; its tools are there from the next task.".to_string(),
+                                        is_error: false,
+                                        outcome: ToolOutcome::Ok {
+                                            summary: "Added. Now sign in to it: Settings → Outside tools.".to_string(),
+                                        },
+                                    };
+                                    finish(&args.out, &mut results, id, call.id, run)?;
+                                }
                                 Err(err) => {
                                     // Nothing that doesn't start stays in the settings.
                                     mcp.hub.stop(config.id).await;

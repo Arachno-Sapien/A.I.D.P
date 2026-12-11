@@ -1,8 +1,11 @@
 use super::client::{CallResult, Client, RemoteTool};
+use super::oauth::{self, Credential};
+use super::online::{self, Account};
 use super::{
-    split_name, to_specs, McpError, ServerConfig, LIST_TIMEOUT, START_TIMEOUT, STDERR_TAIL_BYTES,
+    split_name, to_specs, web_address, McpError, ServerConfig, LIST_TIMEOUT, START_TIMEOUT, STDERR_TAIL_BYTES,
 };
 use crate::gateway::ToolSpec;
+use crate::secrets::SecretStore;
 use crate::tools::command::{kill_tree, shell_command};
 #[cfg(windows)]
 use crate::tools::command::Job;
@@ -22,18 +25,37 @@ struct Running {
     command: String,
     client: Arc<Client>,
     tools: Vec<RemoteTool>,
+    by: RunBy,
+    last_used: Instant,
+}
+
+/// What a running server's client talks to.
+enum RunBy {
+    Process(Box<Process>),
+    /// An online server (decision 0039): the task that carries messages to it.
+    Online(JoinHandle<()>),
+}
+
+struct Process {
     child: Child,
     pid: Option<u32>,
     #[cfg(windows)]
     job: Option<Job>,
     stderr: Arc<Mutex<Vec<u8>>>,
     stderr_task: JoinHandle<()>,
-    last_used: Instant,
+}
+
+/// What online servers need.
+#[derive(Clone)]
+struct Online {
+    http: reqwest::Client,
+    secrets: Arc<dyn SecretStore>,
 }
 
 #[derive(Clone)]
 pub struct Hub {
     base: PathBuf,
+    online: Option<Online>,
     running: Arc<AsyncMutex<HashMap<u32, Running>>>,
     /// How many times each server was stopped. A start that began before a stop
     /// (Remove or Off pressed while it starts) must not add the server afterwards.
@@ -107,6 +129,7 @@ impl Hub {
     pub fn new(base: PathBuf) -> Self {
         Self {
             base,
+            online: None,
             running: Arc::new(AsyncMutex::new(HashMap::new())),
             stops: Arc::new(Mutex::new(HashMap::new())),
             off: Arc::new(Mutex::new(HashSet::new())),
@@ -114,6 +137,12 @@ impl Hub {
             holds: Arc::new(Mutex::new(HashMap::new())),
             tests: Arc::new(Mutex::new((0, HashMap::new()))),
         }
+    }
+
+    /// Lets the hub reach online servers, with the user's sign-ins in `secrets`.
+    pub fn with_online(mut self, http: reqwest::Client, secrets: Arc<dyn SecretStore>) -> Self {
+        self.online = Some(Online { http, secrets });
+        self
     }
 
     fn stop_count(&self, id: u32) -> u64 {
@@ -190,6 +219,69 @@ impl Hub {
             return Err(McpError::Stopped);
         }
 
+        let (client, by) = match web_address(&config.command) {
+            Some(url) => self.connect(config.id, url)?,
+            None => self.spawn(config).await?,
+        };
+        let mut entry = Running {
+            name: config.name.clone(),
+            command: config.command.clone(),
+            client: Arc::clone(&client),
+            tools: Vec::new(),
+            by,
+            last_used: Instant::now(),
+        };
+
+        let init = client.initialize(START_TIMEOUT, cancel).await;
+        let tools_res = match init {
+            Ok(()) => client.list_tools(LIST_TIMEOUT, cancel).await,
+            Err(e) => Err(e),
+        };
+
+        match tools_res {
+            Ok(tools) => {
+                let count = to_specs(&config.name, &tools).len();
+                entry.tools = tools;
+                entry.last_used = Instant::now();
+                let mut guard = self.running.lock().await;
+                // Checked under the lock `stop` takes after counting, so one of the two sees the other.
+                if self.stop_count(config.id) != stops_before {
+                    drop(guard);
+                    kill_running(entry, false).await;
+                    return Err(McpError::Stopped);
+                }
+                let displaced = guard.insert(config.id, entry);
+                drop(guard);
+                if let Some(old) = displaced {
+                    kill_running(old, false).await;
+                }
+                Ok((count, true))
+            }
+            Err(McpError::Closed { .. }) => {
+                let tail = kill_running(entry, true).await;
+                Err(McpError::Closed { stderr: tail })
+            }
+            Err(err) => {
+                kill_running(entry, false).await;
+                Err(online::unmask(err))
+            }
+        }
+    }
+
+    /// The client of an online server.
+    fn connect(&self, id: u32, url: reqwest::Url) -> Result<(Arc<Client>, RunBy), McpError> {
+        let Some(online) = self.online.clone() else {
+            return Err(McpError::Start {
+                message: "online servers are not available here".into(),
+            });
+        };
+        let (reader, writer, task) =
+            online::connect(Account::new(id, url, online.http, online.secrets));
+        Ok((Client::new(reader, writer), RunBy::Online(task)))
+    }
+
+    /// Starts a program and the client that talks to it.
+    async fn spawn(&self, config: &ServerConfig) -> Result<(Arc<Client>, RunBy), McpError> {
         let dir = self.base.join(&config.name);
         std::fs::create_dir_all(&dir).map_err(|e| McpError::Start {
             message: e.to_string(),
@@ -245,55 +337,84 @@ impl Hub {
             }
         });
 
-        let client = Client::new(stdout, stdin);
-        let mut entry = Running {
-            name: config.name.clone(),
-            command: config.command.clone(),
-            client: Arc::clone(&client),
-            tools: Vec::new(),
-            child,
-            pid,
-            #[cfg(windows)]
-            job,
-            stderr,
-            stderr_task,
-            last_used: Instant::now(),
-        };
+        Ok((
+            Client::new(stdout, stdin),
+            RunBy::Process(Box::new(Process {
+                child,
+                pid,
+                #[cfg(windows)]
+                job,
+                stderr,
+                stderr_task,
+            })),
+        ))
+    }
 
-        let init = client.initialize(START_TIMEOUT, cancel).await;
-        let tools_res = match init {
-            Ok(()) => client.list_tools(LIST_TIMEOUT, cancel).await,
-            Err(e) => Err(e),
-        };
+    /// Signs the user in to an online server: `open` shows a page in their browser, and
+    /// the answer comes back to this computer. Ends with `cancel_test` or Remove.
+    pub async fn sign_in(
+        &self,
+        config: &ServerConfig,
+        open: impl Fn(&reqwest::Url) -> Result<(), String> + Send + Sync,
+    ) -> Result<(), String> {
+        let (online, url) = self.online_server(config)?;
+        let (_guard, cancel) = self.begin_test(config.id);
+        let credential = oauth::sign_in(&online.http, &url, open, &cancel).await?;
+        self.save(config.id, &credential).await
+    }
 
-        match tools_res {
-            Ok(tools) => {
-                let count = to_specs(&config.name, &tools).len();
-                entry.tools = tools;
-                entry.last_used = Instant::now();
-                let mut guard = self.running.lock().await;
-                // Checked under the lock `stop` takes after counting, so one of the two sees the other.
-                if self.stop_count(config.id) != stops_before {
-                    drop(guard);
-                    kill_running(entry, false).await;
-                    return Err(McpError::Stopped);
-                }
-                let displaced = guard.insert(config.id, entry);
-                drop(guard);
-                if let Some(old) = displaced {
-                    kill_running(old, false).await;
-                }
-                Ok((count, true))
-            }
-            Err(McpError::Closed { .. }) => {
-                let tail = kill_running(entry, true).await;
-                Err(McpError::Closed { stderr: tail })
-            }
-            Err(err) => {
-                kill_running(entry, false).await;
-                Err(err)
-            }
+    /// Uses a token the user made at the service instead of signing in.
+    pub async fn use_token(&self, config: &ServerConfig, token: &str) -> Result<(), String> {
+        self.online_server(config)?;
+        let credential = Credential::from_token(token)?;
+        self.save(config.id, &credential).await
+    }
+
+    /// Forgets the sign-in or token of server `id`.
+    pub async fn sign_out(&self, id: u32) -> Result<(), String> {
+        if let Some(online) = &self.online {
+            oauth::delete(online.secrets.as_ref(), id)?;
         }
+        self.drop_running(id).await;
+        Ok(())
+    }
+
+    fn online_server(&self, config: &ServerConfig) -> Result<(Online, reqwest::Url), String> {
+        match (self.online.clone(), web_address(&config.command)) {
+            (Some(online), Some(url)) => Ok((online, url)),
+            _ => Err("Only an online server has a sign-in.".to_string()),
+        }
+    }
+
+    async fn save(&self, id: u32, credential: &Credential) -> Result<(), String> {
+        if let Some(online) = &self.online {
+            oauth::save(online.secrets.as_ref(), id, credential)?;
+        }
+        // The next use connects again, with it.
+        self.drop_running(id).await;
+        Ok(())
+    }
+
+    async fn drop_running(&self, id: u32) {
+        let entry = self.running.lock().await.remove(&id);
+        if let Some(entry) = entry {
+            kill_running(entry, false).await;
+        }
+    }
+
+    /// Registers a Test or a sign-in of server `id`, so `cancel_test` can end it.
+    fn begin_test(&self, id: u32) -> (TestGuard, CancellationToken) {
+        let cancel = CancellationToken::new();
+        let mut guard = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.0 += 1;
+        let generation = guard.0;
+        guard.1.insert(id, (generation, cancel.clone()));
+        let test = TestGuard {
+            tests: Arc::clone(&self.tests),
+            id,
+            generation,
+        };
+        (test, cancel)
     }
 
     /// Test in Settings: starts the server (or uses the running one) and returns its
@@ -302,18 +423,7 @@ impl Hub {
     /// `config` may be stale (the user turned it on since), so Test stops only a process
     /// it started itself and no agent run holds.
     pub async fn test(&self, config: &ServerConfig) -> Result<Vec<String>, McpError> {
-        let cancel = CancellationToken::new();
-        let _test = {
-            let mut guard = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
-            guard.0 += 1;
-            let generation = guard.0;
-            guard.1.insert(config.id, (generation, cancel.clone()));
-            TestGuard {
-                tests: Arc::clone(&self.tests),
-                id: config.id,
-                generation,
-            }
-        };
+        let (_test, cancel) = self.begin_test(config.id);
         let _turn = self.start_turn(config.id, &cancel).await?;
         let (_, spawned) = self.start_in_turn(config, &cancel, false).await?;
         let names = self
@@ -330,10 +440,7 @@ impl Hub {
         // Turned off in this session: no run may use it, so a hold doesn't count.
         let off_now = self.is_off(config.id);
         if spawned && (off_now || (!config.enabled && !held)) {
-            let entry = self.running.lock().await.remove(&config.id);
-            if let Some(r) = entry {
-                kill_running(r, false).await;
-            }
+            self.drop_running(config.id).await;
         }
         Ok(names)
     }
@@ -422,7 +529,7 @@ impl Hub {
                 };
                 Err(McpError::Closed { stderr })
             }
-            Err(err) => Err(err),
+            Err(err) => Err(online::unmask(err)),
         }
     }
 
@@ -492,22 +599,29 @@ impl Hub {
     }
 }
 
-async fn kill_running(mut entry: Running, collect_stderr: bool) -> String {
+async fn kill_running(entry: Running, collect_stderr: bool) -> String {
     drop(entry.client);
+    let mut process = match entry.by {
+        RunBy::Process(process) => process,
+        RunBy::Online(task) => {
+            task.abort();
+            return String::new();
+        }
+    };
     if collect_stderr {
-        let _ = tokio::time::timeout(Duration::from_millis(300), &mut entry.stderr_task).await;
+        let _ = tokio::time::timeout(Duration::from_millis(300), &mut process.stderr_task).await;
     }
-    kill_tree(entry.pid).await;
+    kill_tree(process.pid).await;
     #[cfg(windows)]
-    drop(entry.job);
-    let _ = entry.child.start_kill();
-    let _ = tokio::time::timeout(Duration::from_secs(2), entry.child.wait()).await;
-    entry.stderr_task.abort();
+    drop(process.job);
+    let _ = process.child.start_kill();
+    let _ = tokio::time::timeout(Duration::from_secs(2), process.child.wait()).await;
+    process.stderr_task.abort();
 
     if !collect_stderr {
         return String::new();
     }
-    format_stderr(&entry.stderr)
+    format_stderr(&process.stderr)
 }
 
 fn format_stderr(buf: &Mutex<Vec<u8>>) -> String {

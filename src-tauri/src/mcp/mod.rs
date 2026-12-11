@@ -8,6 +8,8 @@ use std::time::Duration;
 
 pub mod client;
 pub mod hub;
+pub mod oauth;
+pub mod online;
 
 pub const PROTOCOL_VERSION: &str = "2025-06-18";
 pub const ACCEPTED_VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -30,6 +32,8 @@ pub enum McpError {
     Stopped,
     Protocol { message: String },
     Rpc { code: i32, message: String },
+    /// An online server wants the user to sign in, or to sign in again.
+    SignIn,
 }
 
 impl fmt::Display for McpError {
@@ -46,6 +50,10 @@ impl fmt::Display for McpError {
                 write!(f, "The server sent something unexpected: {message}")
             }
             Self::Rpc { message, .. } => write!(f, "The server refused: {message}"),
+            Self::SignIn => write!(
+                f,
+                "It needs you to sign in: Settings → Outside tools, then Sign in or Use a token."
+            ),
         }
     }
 }
@@ -61,6 +69,36 @@ pub struct ServerConfig {
     pub enabled: bool,
     /// Calls to this server run without a Run/Deny card (decision 0029). Off by default.
     pub auto_approve: bool,
+    /// For an online server (decision 0039), whose command is a web address: whether the
+    /// user signed in to it or gave it a token. `None` for a program.
+    pub signed_in: Option<bool>,
+}
+
+/// Whether the command is a web address: an online server instead of a program.
+fn looks_online(command: &str) -> bool {
+    let starts = |p: &str| command.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p));
+    starts("https://") || starts("http://")
+}
+
+/// The address of an online server, or `None` for a program.
+pub fn web_address(command: &str) -> Option<reqwest::Url> {
+    looks_online(command).then(|| reqwest::Url::parse(command).ok()).flatten()
+}
+
+/// Plain http is for this computer only: a sign-in rides on every request.
+pub fn is_safe_address(url: &reqwest::Url) -> bool {
+    match url.scheme() {
+        "https" => true,
+        "http" => is_this_computer(url),
+        _ => false,
+    }
+}
+
+pub fn is_this_computer(url: &reqwest::Url) -> bool {
+    url.host_str().is_some_and(|host| {
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+    })
 }
 
 /// `mcp__{server}__{tool}`, or `None` when the tool name is empty, has a character outside
@@ -124,6 +162,18 @@ pub fn check_command(command: &str) -> Result<String, String> {
     if trimmed.chars().any(char::is_control) {
         return Err("The command must be one line of plain text.".to_string());
     }
+    if looks_online(trimmed) {
+        let url = web_address(trimmed).filter(|_| !trimmed.contains(char::is_whitespace));
+        let Some(url) = url else {
+            return Err("That web address isn't valid.".to_string());
+        };
+        if !url.username().is_empty() || url.password().is_some() {
+            return Err("Leave the user name and password out of the address.".to_string());
+        }
+        if !is_safe_address(&url) {
+            return Err("Use an https:// address.".to_string());
+        }
+    }
     Ok(trimmed.to_string())
 }
 
@@ -178,7 +228,12 @@ impl Services {
         let conn = self.db.lock().map_err(|e| AppError::Storage {
             message: e.to_string(),
         })?;
-        crate::db::mcp::list(&conn).map_err(AppError::from)
+        let mut servers = crate::db::mcp::list(&conn)?;
+        drop(conn);
+        for server in servers.iter_mut().filter(|s| web_address(&s.command).is_some()) {
+            server.signed_in = Some(oauth::load(self.secrets().as_ref(), server.id).is_some());
+        }
+        Ok(servers)
     }
 
     /// The command trimmed, if a server with this name and command can be added.
@@ -203,9 +258,10 @@ impl Services {
         Ok(ServerConfig {
             id,
             name: name.to_string(),
-            command,
             enabled: true,
             auto_approve: false,
+            signed_in: web_address(&command).map(|_| false),
+            command,
         })
     }
 

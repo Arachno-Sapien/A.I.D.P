@@ -33,7 +33,8 @@ rusqlite = { version = "0.41", features = ["bundled"] }
 ignore = "0.4"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "system-proxy", "json", "stream"] }
 tauri-plugin-dialog = "2"
-tokio = { version = "1", features = ["process", "time", "sync", "io-util", "macros", "rt"] }
+# net: the browser's answer when the user signs in to an online MCP server (decision 0039).
+tokio = { version = "1", features = ["process", "time", "sync", "io-util", "macros", "rt", "net"] }
 portable-pty = "0.9"
 tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 # Attachments (decision 0019): a PDF's text, read only in a child process;
@@ -45,9 +46,11 @@ base64 = "0.22"
 # Delete in the file tree goes to the Recycle Bin or Trash, not gone for good
 # (decision 0024). Uses the windows 0.62 and objc2 0.6 already in the tree.
 trash = "5.3"
+# The secrets of a sign-in (PKCE verifier and state, decision 0039); already in the tree.
+getrandom = "0.4"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 wiremock = "0.6"

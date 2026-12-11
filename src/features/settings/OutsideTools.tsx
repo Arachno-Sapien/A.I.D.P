@@ -3,12 +3,26 @@ import { createPortal } from "react-dom";
 import { commands, type ServerConfig } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { ConfirmDialog } from "../workspace/ConfirmDialog";
+import { OnlineSignIn } from "./OnlineSignIn";
 
 export const BROWSER_PRESET = {
   name: "browser",
   command:
     'npx -y @playwright/mcp@0.0.85 --isolated --image-responses allow --allowed-origins "http://localhost:*;http://127.0.0.1:*"',
 } as const;
+
+/** Online servers to fill in with one click (decision 0039). */
+export const ONLINE_PRESETS = [
+  { label: "Context7", name: "context7", command: "https://mcp.context7.com/mcp" },
+  // Figma's online server takes only apps it has approved; its desktop app has one too.
+  { label: "Figma (desktop app)", name: "figma", command: "http://127.0.0.1:3845/mcp" },
+  { label: "GitHub", name: "github", command: "https://api.githubcopilot.com/mcp/" },
+  { label: "Linear", name: "linear", command: "https://mcp.linear.app/mcp" },
+  { label: "Notion", name: "notion", command: "https://mcp.notion.com/mcp" },
+  { label: "Sentry", name: "sentry", command: "https://mcp.sentry.dev/mcp" },
+  { label: "Supabase", name: "supabase", command: "https://mcp.supabase.com/mcp" },
+  { label: "TinyFish", name: "tinyfish", command: "https://agent.tinyfish.ai/mcp" },
+] as const;
 
 type TestStatus = { ok: boolean; text: string };
 
@@ -164,10 +178,11 @@ export function OutsideTools() {
       <div>
         <h2 className="text-sm font-semibold text-white">Outside tools (MCP)</h2>
         <p className="text-xs text-neutral-400 mt-0.5">
-          Programs that give the agent more tools, for example a browser. They
-          run on your computer with your access, outside the opened folder, so
-          add only ones you trust. The agent asks before every call unless you set
-          that server to run without asking.
+          Programs and online services that give the agent more tools, for
+          example a browser or GitHub. A program runs on your computer with your
+          access, outside the opened folder; an online service gets what the
+          agent sends it. Add only ones you trust. The agent asks before every
+          call unless you set that server to run without asking.
         </p>
       </div>
 
@@ -252,6 +267,16 @@ export function OutsideTools() {
                 <div className="font-mono text-xs text-neutral-400 [overflow-wrap:anywhere]">
                   {server.command}
                 </div>
+                {server.signedIn !== null && (
+                  <OnlineSignIn
+                    server={server}
+                    onChange={(signedIn) => {
+                      void reload();
+                      // Says at once whether it works, and what it offers.
+                      if (signedIn) void handleTest(server);
+                    }}
+                  />
+                )}
                 {status && (
                   <p
                     aria-live="polite"
@@ -295,7 +320,7 @@ export function OutsideTools() {
             htmlFor={commandId}
             className="block text-xs font-medium text-neutral-200"
           >
-            Command
+            Command or web address
           </label>
           <input
             id={commandId}
@@ -308,8 +333,9 @@ export function OutsideTools() {
             className="w-full px-3 py-1.5 bg-neutral-950 border border-neutral-800 rounded-lg font-mono text-xs text-neutral-200 focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
           />
           <p id={commandHintId} className="text-xs text-neutral-400">
-            What you would type in a terminal to start the server. Don&apos;t
-            put passwords or tokens in it: it is saved as plain text.
+            What you would type in a terminal to start the server, or an online
+            server&apos;s https:// address. Don&apos;t put passwords or tokens in
+            it: it is saved as plain text.
           </p>
         </div>
 
@@ -345,6 +371,25 @@ export function OutsideTools() {
           watch, and read them. Needs Node.js 18 or newer. The first start
           downloads the server, and may ask you to install a browser.
         </p>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-400">
+          <span>Or an online service:</span>
+          {ONLINE_PRESETS.map((preset) => (
+            <button
+              key={preset.name}
+              type="button"
+              aria-label={`Fill in ${preset.label}`}
+              onClick={() => {
+                setName(preset.name);
+                setCommand(preset.command);
+                setAddError(null);
+              }}
+              className="px-2.5 py-1 rounded-lg border border-neutral-800 bg-neutral-950 text-neutral-200 hover:border-neutral-700 hover:text-white transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
       </form>
 
       {trusting &&

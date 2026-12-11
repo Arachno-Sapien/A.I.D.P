@@ -322,6 +322,10 @@ pub struct Services {
 }
 
 impl Services {
+    pub(crate) fn secrets(&self) -> &Arc<dyn SecretStore> {
+        &self.secrets
+    }
+
     /// Any folder is for commands that are harmless wherever they run: one that looks
     /// risky can be allowed in a single folder only (decision 0038).
     pub fn check_allow(folder: &str, command: &str) -> Result<(), AppError> {

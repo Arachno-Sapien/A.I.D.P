@@ -12,6 +12,7 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<ServerConfig>> {
             command: row.get(2)?,
             enabled: enabled_int != 0,
             auto_approve: row.get::<_, i64>(4)? != 0,
+            signed_in: None,
         })
     })?;
     rows.collect()

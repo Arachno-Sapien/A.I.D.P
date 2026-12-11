@@ -1303,6 +1303,7 @@ fn fake_config(mode: &str, enabled: bool) -> ServerConfig {
         command: format!("node \"{MCP_FIXTURE}\" {mode}"),
         enabled,
         auto_approve: false,
+        signed_in: None,
     }
 }
 
@@ -1492,6 +1493,7 @@ async fn run_without_asking_server_skips_the_card() {
                 hub: &hub,
                 servers: vec![ServerConfig {
                     auto_approve: true,
+                    signed_in: None,
                     ..fake_config("", true)
                 }],
             }),
@@ -1853,6 +1855,7 @@ async fn start_failure_shows_and_run_continues() {
         command: "node -e \"process.exit(1)\"".to_string(),
         enabled: true,
         auto_approve: false,
+        signed_in: None,
     };
 
     let res = run(AgentRun {
@@ -2244,6 +2247,7 @@ async fn screenshot_run(vision: bool) -> (Vec<ChatEvent>, Vec<serde_json::Value>
             hub: &hub,
             servers: vec![ServerConfig {
                 auto_approve: true,
+                signed_in: None,
                 ..fake_config("", true)
             }],
         }),
@@ -2924,4 +2928,34 @@ async fn hyper_mode_allows_a_command_in_any_folder_unless_it_is_risky() {
     // In one folder the user may still allow it.
     settings.allow_command("C:/work", delete).unwrap();
     assert!(!settings.is_command_allowed("C:/anywhere", delete).unwrap());
+}
+
+#[tokio::test]
+async fn hyper_mode_keeps_an_online_tool_that_needs_a_sign_in() {
+    let server = MockServer::start().await;
+    let online = MockServer::start().await;
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(401)).mount(&online).await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let keys = Arc::new(aidp_lib::secrets::MemoryStore::default());
+    let hub = Hub::new(mcp_dir.path().to_path_buf()).with_online(reqwest::Client::new(), keys);
+    let settings = services();
+    let address = format!("{}/mcp", online.uri());
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[("c1", "add_mcp_server", json!({"name": "web", "command": address}))]),
+            sse_text("Please sign in."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let (result, events, bodies) =
+        hyper_run_with(&server, dir.path(), 100_000, &settings, &hub, true).await;
+
+    assert!(result.is_ok(), "got: {result:?}");
+    assert_eq!(asked(&events), [true]);
+    let saved = settings.mcp_servers().unwrap();
+    assert_eq!((saved[0].name.as_str(), saved[0].signed_in), ("web", Some(false)));
+    let last = bodies[1]["messages"].as_array().unwrap().last().unwrap().clone();
+    assert!(last["content"].as_str().unwrap().contains("sign in"), "got: {last}");
 }

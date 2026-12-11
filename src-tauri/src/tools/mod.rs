@@ -135,7 +135,7 @@ pub fn hyper_specs() -> Vec<ToolSpec> {
                 "type": "object",
                 "properties": {
                     "name": { "type": "string", "description": "A short name: 1 to 16 lowercase letters and digits." },
-                    "command": { "type": "string", "description": "The command that starts the server over stdio, for example: npx -y @playwright/mcp@latest" }
+                    "command": { "type": "string", "description": "The command that starts the server over stdio, for example: npx -y @playwright/mcp@latest. For an online server, its https:// address and nothing else." }
                 },
                 "required": ["name", "command"],
                 "additionalProperties": false

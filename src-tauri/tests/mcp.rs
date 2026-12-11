@@ -19,6 +19,7 @@ fn fake(mode: &str) -> ServerConfig {
         command: format!("node \"{FIXTURE}\" {mode}"),
         enabled: true,
         auto_approve: false,
+        signed_in: None,
     }
 }
 
@@ -110,6 +111,7 @@ async fn bad_command_reports_stderr() {
         command: "node -e \"console.error('boom'); process.exit(1)\"".to_string(),
         enabled: true,
         auto_approve: false,
+        signed_in: None,
     };
     let err = hub.start(&bad, &cancel).await.unwrap_err();
     match err {

@@ -83,8 +83,9 @@ export const ToolStepView = memo(function ToolStepView({
           }
         : step.action.tool === "addServer"
           ? {
-              subtitle:
-                "A program that runs as you, now and whenever the agent needs it. You can remove it in Settings → Outside tools.",
+              subtitle: /^https?:/i.test(step.action.command)
+                ? "An online service, which gets what the agent sends it. You can remove it in Settings → Outside tools."
+                : "A program that runs as you, now and whenever the agent needs it. You can remove it in Settings → Outside tools.",
               body: step.action.command,
             }
           : step.action.tool === "allowCommand"

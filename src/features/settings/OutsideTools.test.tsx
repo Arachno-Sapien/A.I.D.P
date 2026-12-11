@@ -19,6 +19,9 @@ vi.mock("../../lib/bindings", () => ({
     deleteMcpServer: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     testMcpServer: vi.fn(),
     cancelMcpTest: vi.fn().mockResolvedValue(null),
+    signInMcpServer: vi.fn(),
+    setMcpServerToken: vi.fn(),
+    signOutMcpServer: vi.fn().mockResolvedValue({ status: "ok", data: null }),
   },
 }));
 
@@ -42,8 +45,8 @@ describe("OutsideTools", () => {
     vi.mocked(commands.listMcpServers).mockResolvedValueOnce({
       status: "ok",
       data: [
-        { id: 1, name: "browser", command: "npx browser", enabled: true, autoApprove: false },
-        { id: 2, name: "docs", command: "node docs.js", enabled: false, autoApprove: false },
+        { id: 1, name: "browser", command: "npx browser", enabled: true, autoApprove: false, signedIn: null },
+        { id: 2, name: "docs", command: "node docs.js", enabled: false, autoApprove: false, signedIn: null },
       ],
     });
 
@@ -90,7 +93,7 @@ describe("OutsideTools", () => {
     );
 
     const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
-    const commandInput = screen.getByLabelText("Command") as HTMLInputElement;
+    const commandInput = screen.getByLabelText("Command or web address") as HTMLInputElement;
     expect(nameInput.value).toBe("browser");
     expect(commandInput.value).toBe(BROWSER_PRESET.command);
     expect(commands.addMcpServer).not.toHaveBeenCalled();
@@ -99,20 +102,20 @@ describe("OutsideTools", () => {
   it("Add sends the fields and reloads", async () => {
     vi.mocked(commands.addMcpServer).mockResolvedValueOnce({
       status: "ok",
-      data: { id: 3, name: "docs", command: "node server.js", enabled: true, autoApprove: false },
+      data: { id: 3, name: "docs", command: "node server.js", enabled: true, autoApprove: false, signedIn: null },
     });
 
     render(<OutsideTools />);
     await screen.findByText("No outside tools yet.");
 
     const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
-    const commandInput = screen.getByLabelText("Command") as HTMLInputElement;
+    const commandInput = screen.getByLabelText("Command or web address") as HTMLInputElement;
     fireEvent.change(nameInput, { target: { value: "docs" } });
     fireEvent.change(commandInput, { target: { value: "node server.js" } });
 
     vi.mocked(commands.listMcpServers).mockResolvedValueOnce({
       status: "ok",
-      data: [{ id: 3, name: "docs", command: "node server.js", enabled: true, autoApprove: false }],
+      data: [{ id: 3, name: "docs", command: "node server.js", enabled: true, autoApprove: false, signedIn: null }],
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -142,7 +145,7 @@ describe("OutsideTools", () => {
     await screen.findByText("No outside tools yet.");
 
     const nameInput = screen.getByLabelText("Name") as HTMLInputElement;
-    const commandInput = screen.getByLabelText("Command") as HTMLInputElement;
+    const commandInput = screen.getByLabelText("Command or web address") as HTMLInputElement;
     fireEvent.change(nameInput, { target: { value: "browser" } });
     fireEvent.change(commandInput, { target: { value: "npx x" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -157,7 +160,7 @@ describe("OutsideTools", () => {
   it("the switch turns a server off", async () => {
     vi.mocked(commands.listMcpServers).mockResolvedValue({
       status: "ok",
-      data: [{ id: 1, name: "browser", command: "npx x", enabled: true, autoApprove: false }],
+      data: [{ id: 1, name: "browser", command: "npx x", enabled: true, autoApprove: false, signedIn: null }],
     });
 
     render(<OutsideTools />);
@@ -174,7 +177,7 @@ describe("OutsideTools", () => {
   it("Run without asking is confirmed before it turns on, not before it turns off", async () => {
     vi.mocked(commands.listMcpServers).mockResolvedValue({
       status: "ok",
-      data: [{ id: 1, name: "browser", command: "npx x", enabled: true, autoApprove: false }],
+      data: [{ id: 1, name: "browser", command: "npx x", enabled: true, autoApprove: false, signedIn: null }],
     });
 
     render(<OutsideTools />);
@@ -191,7 +194,7 @@ describe("OutsideTools", () => {
 
     vi.mocked(commands.listMcpServers).mockResolvedValue({
       status: "ok",
-      data: [{ id: 1, name: "browser", command: "npx x", enabled: true, autoApprove: true }],
+      data: [{ id: 1, name: "browser", command: "npx x", enabled: true, autoApprove: true, signedIn: null }],
     });
     fireEvent.click(box);
     dialog = screen.getByRole("dialog");
@@ -214,7 +217,7 @@ describe("OutsideTools", () => {
   it("Remove asks first", async () => {
     vi.mocked(commands.listMcpServers).mockResolvedValue({
       status: "ok",
-      data: [{ id: 5, name: "browser", command: "npx x", enabled: true, autoApprove: false }],
+      data: [{ id: 5, name: "browser", command: "npx x", enabled: true, autoApprove: false, signedIn: null }],
     });
 
     render(<OutsideTools />);
@@ -245,7 +248,7 @@ describe("OutsideTools", () => {
   it("Test shows the tools, or the error", async () => {
     vi.mocked(commands.listMcpServers).mockResolvedValue({
       status: "ok",
-      data: [{ id: 1, name: "fake", command: "node fake.js", enabled: true, autoApprove: false }],
+      data: [{ id: 1, name: "fake", command: "node fake.js", enabled: true, autoApprove: false, signedIn: null }],
     });
 
     let resolveTest!: (v: { status: "ok"; data: string[] }) => void;
@@ -293,7 +296,7 @@ describe("OutsideTools", () => {
   it("Cancel during Test cancels it and says so, not as an error", async () => {
     vi.mocked(commands.listMcpServers).mockResolvedValue({
       status: "ok",
-      data: [{ id: 3, name: "fake", command: "node fake.js", enabled: true, autoApprove: false }],
+      data: [{ id: 3, name: "fake", command: "node fake.js", enabled: true, autoApprove: false, signedIn: null }],
     });
     let resolveTest!: (v: { status: "error"; error: { kind: "invalidInput"; message: string } }) => void;
     vi.mocked(commands.testMcpServer).mockImplementationOnce(
@@ -332,5 +335,95 @@ describe("OutsideTools", () => {
     expect(BROWSER_PRESET.command).toContain("--allowed-origins");
     expect(BROWSER_PRESET.command).not.toContain("@latest");
   });
-});
 
+  describe("online servers", () => {
+    const online = (signedIn: boolean) => ({
+      id: 5,
+      name: "notion",
+      command: "https://mcp.notion.com/mcp",
+      enabled: true,
+      autoApprove: false,
+      signedIn,
+    });
+    const list = (signedIn: boolean) =>
+      vi.mocked(commands.listMcpServers).mockResolvedValue({ status: "ok", data: [online(signedIn)] });
+
+    it("a program has no sign-in", async () => {
+      vi.mocked(commands.listMcpServers).mockResolvedValue({
+        status: "ok",
+        data: [{ ...online(false), signedIn: null }],
+      });
+      render(<OutsideTools />);
+      await screen.findByText("notion");
+      expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    });
+
+    it("signs in in the browser, then tests it", async () => {
+      list(false);
+      let finish: (v: { status: "ok"; data: null }) => void = () => {};
+      vi.mocked(commands.signInMcpServer).mockReturnValue(new Promise((r) => (finish = r)));
+      vi.mocked(commands.testMcpServer).mockResolvedValue({ status: "ok", data: ["search"] });
+      render(<OutsideTools />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "Sign in to notion" }));
+      expect(screen.getByRole("status").textContent).toMatch(/in your browser/);
+      expect(commands.signInMcpServer).toHaveBeenCalledWith(5);
+
+      list(true);
+      finish({ status: "ok", data: null });
+      expect(await screen.findByText("1 tools: search")).toBeDefined();
+      expect(await screen.findByRole("button", { name: "Sign out of notion" })).toBeDefined();
+    });
+
+    it("a cancelled sign-in is not shown as an error", async () => {
+      list(false);
+      let finish: (v: never) => void = () => {};
+      vi.mocked(commands.signInMcpServer).mockReturnValue(new Promise((r) => (finish = r)));
+      render(<OutsideTools />);
+      fireEvent.click(await screen.findByRole("button", { name: "Sign in to notion" }));
+      fireEvent.click(screen.getByRole("button", { name: "Cancel sign-in to notion" }));
+      expect(commands.cancelMcpTest).toHaveBeenCalledWith(5);
+      finish({ status: "error", error: { kind: "invalidInput", message: "Sign-in cancelled." } } as never);
+      await screen.findByRole("button", { name: "Sign in to notion" });
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+
+    it("says why a sign-in failed", async () => {
+      list(false);
+      vi.mocked(commands.signInMcpServer).mockResolvedValue({
+        status: "error",
+        error: { kind: "invalidInput", message: "doesn't let new apps sign in" },
+      });
+      render(<OutsideTools />);
+      fireEvent.click(await screen.findByRole("button", { name: "Sign in to notion" }));
+      expect((await screen.findByRole("alert")).textContent).toMatch(/doesn't let new apps/);
+      expect(commands.testMcpServer).not.toHaveBeenCalled();
+    });
+
+    it("takes a token, hides it, and clears it once saved", async () => {
+      list(false);
+      vi.mocked(commands.setMcpServerToken).mockResolvedValue({ status: "ok", data: null });
+      vi.mocked(commands.testMcpServer).mockResolvedValue({ status: "ok", data: ["search"] });
+      render(<OutsideTools />);
+      fireEvent.click(await screen.findByRole("button", { name: "Use a token for notion" }));
+      const box = screen.getByLabelText("Access token for notion") as HTMLInputElement;
+      expect(box.type).toBe("password");
+      expect((screen.getByRole("button", { name: "Save token" }) as HTMLButtonElement).disabled).toBe(true);
+
+      fireEvent.change(box, { target: { value: "tok_XXXX" } });
+      list(true);
+      fireEvent.click(screen.getByRole("button", { name: "Save token" }));
+      await screen.findByRole("button", { name: "Sign out of notion" });
+      expect(commands.setMcpServerToken).toHaveBeenCalledWith(5, "tok_XXXX");
+      expect(screen.queryByDisplayValue("tok_XXXX")).toBeNull();
+    });
+
+    it("fills in an online service", async () => {
+      render(<OutsideTools />);
+      fireEvent.click(await screen.findByRole("button", { name: "Fill in GitHub" }));
+      expect(screen.getByDisplayValue("github")).toBeDefined();
+      expect(screen.getByDisplayValue("https://api.githubcopilot.com/mcp/")).toBeDefined();
+      expect(commands.addMcpServer).not.toHaveBeenCalled();
+    });
+  });
+});

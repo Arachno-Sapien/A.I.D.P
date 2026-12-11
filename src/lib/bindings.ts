@@ -88,15 +88,23 @@ export const commands = {
 	setTheme: (theme: Theme) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_theme", { theme })),
 	setKeepAlive: (keepAlive: KeepAlive) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_keep_alive", { keepAlive })),
 	setCheckUpdates: (enabled: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_check_updates", { enabled })),
-	listMcpServers: () => typedError<ServerConfig[], AppError_Serialize>(__TAURI_INVOKE("list_mcp_servers")),
-	addMcpServer: (name: string, command: string) => typedError<ServerConfig, AppError_Serialize>(__TAURI_INVOKE("add_mcp_server", { name, command })),
+	listMcpServers: () => typedError<ServerConfig_Serialize[], AppError_Serialize>(__TAURI_INVOKE("list_mcp_servers")),
+	addMcpServer: (name: string, command: string) => typedError<ServerConfig_Serialize, AppError_Serialize>(__TAURI_INVOKE("add_mcp_server", { name, command })),
 	setMcpServerEnabled: (id: number, enabled: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_mcp_server_enabled", { id, enabled })),
 	/**  Read when an agent run starts, so a change applies from the next task. */
 	setMcpServerAutoApprove: (id: number, on: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_mcp_server_auto_approve", { id, on })),
 	deleteMcpServer: (id: number) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("delete_mcp_server", { id })),
 	testMcpServer: (id: number) => typedError<string[], AppError_Serialize>(__TAURI_INVOKE("test_mcp_server", { id })),
-	/**  Cancel in Settings: ends the Test of server `id` in flight, if any. */
+	/**  Cancel in Settings: ends the Test or sign-in of server `id` in flight, if any. */
 	cancelMcpTest: (id: number) => __TAURI_INVOKE<void>("cancel_mcp_test", { id }),
+	/**
+	 *  Signs the user in to an online server in their browser (decision 0039). Returns when
+	 *  they have finished; `cancel_mcp_test` ends it early.
+	 */
+	signInMcpServer: (id: number) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("sign_in_mcp_server", { id })),
+	/**  Keeps a token the user made at the service. No command returns it. */
+	setMcpServerToken: (id: number, token: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_mcp_server_token", { id, token })),
+	signOutMcpServer: (id: number) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("sign_out_mcp_server", { id })),
 	appVersion: () => __TAURI_INVOKE<string>("app_version"),
 	checkUpdate: () => typedError<UpdateInfo_Serialize | null, AppError_Serialize>(__TAURI_INVOKE("check_update")),
 	/**
@@ -456,13 +464,34 @@ export type PullEvent = { event: "progress"; data: {
 
 export type Role = "system" | "user" | "assistant";
 
-export type ServerConfig = {
+export type ServerConfig = ServerConfig_Serialize | ServerConfig_Deserialize;
+
+export type ServerConfig_Deserialize = {
 	id: number,
 	name: string,
 	command: string,
 	enabled: boolean,
 	/**  Calls to this server run without a Run/Deny card (decision 0029). Off by default. */
 	autoApprove: boolean,
+	/**
+	 *  For an online server (decision 0039), whose command is a web address: whether the
+	 *  user signed in to it or gave it a token. `None` for a program.
+	 */
+	signedIn?: boolean | null,
+};
+
+export type ServerConfig_Serialize = {
+	id: number,
+	name: string,
+	command: string,
+	enabled: boolean,
+	/**  Calls to this server run without a Run/Deny card (decision 0029). Off by default. */
+	autoApprove: boolean,
+	/**
+	 *  For an online server (decision 0039), whose command is a web address: whether the
+	 *  user signed in to it or gave it a token. `None` for a program.
+	 */
+	signedIn: boolean | null,
 };
 
 export type ServerInfo = {

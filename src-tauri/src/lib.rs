@@ -111,6 +111,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::mcp::delete_mcp_server,
         commands::mcp::test_mcp_server,
         commands::mcp::cancel_mcp_test,
+        commands::mcp::sign_in_mcp_server,
+        commands::mcp::set_mcp_server_token,
+        commands::mcp::sign_out_mcp_server,
         commands::updates::app_version,
         commands::updates::check_update,
         commands::updates::install_update,
@@ -138,6 +141,7 @@ pub fn run() -> tauri::Result<()> {
             let db_path = app_data_dir.join("aidp.db");
             let db = db::open(&db_path)?;
             let http = gateway::http::client()?;
+            let online_http = http.clone();
             app.manage(connections::Services::new(
                 db,
                 Arc::new(secrets::Keychain),
@@ -158,7 +162,8 @@ pub fn run() -> tauri::Result<()> {
                     started.elapsed(),
                 );
             });
-            let hub = mcp::hub::Hub::new(app_data_dir.join("mcp"));
+            let hub = mcp::hub::Hub::new(app_data_dir.join("mcp"))
+                .with_online(online_http, Arc::new(secrets::Keychain));
             app.manage(hub.clone());
             tauri::async_runtime::spawn(async move {
                 loop {
