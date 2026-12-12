@@ -143,6 +143,7 @@ Online MCP servers (decision 0039) done 2026-12-12 by Claude Code (Opus 5.5), th
 Retry with another model (decision 0040) done 2026-12-12 by Claude Code (Opus 5.5), from the human's shared note, on branch `m6-retry-with` (on top of `m6-online-tools`). Gate green, live check passed (`log/2026-12-12-m6-retry-with.md`). Next step: the human checks TinyFish's Test and decides on releasing both as rc.16.
 
 Outside tools start on demand (decision 0041) done 2026-12-12 by Claude Code (Opus 5.5), the human's "Models are starting tools even when its not required", on `m6-retry-with`: `use_outside_tools` in `tools/agent.rs`. Gate green. The same screenshot showed TinyFish loading 47 tools, so the 2025-11-25 fix works. Next step: release with online servers and Retry with as rc.16 when the human says so.
+Version 0.1.0-rc.16 (online servers, Retry with, tools on demand) on the human's "Release rc.16" (2026-12-12). Next step: CI, the Release workflow, publish, website.
 
 ## Next 3 tasks
 

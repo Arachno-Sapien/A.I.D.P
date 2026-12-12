@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.16] - 2026-12-12
+
 ### Changed
 - **Outside tools start only when needed:** the agent no longer starts every connected tool server, and sends all their tools, at the start of every reply. It sees a list of them and starts one when the task needs it, so simple questions are faster and small local models aren't swamped.
 
