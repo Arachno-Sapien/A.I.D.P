@@ -1296,6 +1296,11 @@ async fn small_context_cuts_reads() {
 
 const MCP_FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/fake-mcp.mjs");
 
+/// The model asks for the fake server's tools, as it must before it calls one.
+fn start_fake() -> String {
+    sse_tool_calls(&[("call_0", "use_outside_tools", json!({"server": "fake"}))])
+}
+
 fn fake_config(mode: &str, enabled: bool) -> ServerConfig {
     ServerConfig {
         id: 1,
@@ -1318,7 +1323,7 @@ async fn mcp_call_waits_for_approval_and_returns_text() {
 
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1, resp2]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1, resp2]))
         .mount(&server)
         .await;
 
@@ -1428,8 +1433,8 @@ async fn mcp_call_waits_for_approval_and_returns_text() {
     ));
 
     let reqs = server.received_requests().await.unwrap();
-    assert_eq!(reqs.len(), 2);
-    let body2: serde_json::Value = reqs[1].body_json().unwrap();
+    assert_eq!(reqs.len(), 3);
+    let body2: serde_json::Value = reqs[2].body_json().unwrap();
     let msgs = body2["messages"].as_array().unwrap();
     assert!(msgs[0]["content"]
         .as_str()
@@ -1439,7 +1444,8 @@ async fn mcp_call_waits_for_approval_and_returns_text() {
         .iter()
         .any(|m| m["role"] == "tool" && m["content"] == "hello"));
     let tools = body2["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 9);
+    // The built-in six, use_outside_tools, and the server's three.
+    assert_eq!(tools.len(), 10);
     assert!(tools
         .iter()
         .any(|t| t["function"]["name"] == "mcp__fake__echo"));
@@ -1457,7 +1463,7 @@ async fn run_without_asking_server_skips_the_card() {
     let resp2 = sse_text("Done.");
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1, resp2]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1, resp2]))
         .mount(&server)
         .await;
 
@@ -1535,7 +1541,7 @@ async fn declined_mcp_call_is_not_sent() {
 
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1, resp2]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1, resp2]))
         .mount(&server)
         .await;
 
@@ -1621,7 +1627,7 @@ async fn stop_during_mcp_call() {
 
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1]))
         .mount(&server)
         .await;
 
@@ -1714,7 +1720,7 @@ async fn unknown_mcp_tool_is_never_put_to_the_user() {
 
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1, resp2]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1, resp2]))
         .mount(&server)
         .await;
 
@@ -1839,7 +1845,10 @@ async fn start_failure_shows_and_run_continues() {
 
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![sse_text("Continued cleanly.")]))
+        .respond_with(QueueResponder::new(vec![
+            sse_tool_calls(&[("call_0", "use_outside_tools", json!({"server": "bad"}))]),
+            sse_text("Continued cleanly."),
+        ]))
         .mount(&server)
         .await;
 
@@ -1904,10 +1913,12 @@ async fn start_failure_shows_and_run_continues() {
     ));
 
     let reqs = server.received_requests().await.unwrap();
-    assert_eq!(reqs.len(), 1);
+    assert_eq!(reqs.len(), 2);
     let body: serde_json::Value = reqs[0].body_json().unwrap();
-    assert_eq!(body["tools"].as_array().unwrap().len(), 6);
-    assert!(!body["messages"][0]["content"]
+    // The built-in six and use_outside_tools: the failed one adds none.
+    assert_eq!(body["tools"].as_array().unwrap().len(), 7);
+    // It was offered, so the model is told how outside tools work.
+    assert!(body["messages"][0]["content"]
         .as_str()
         .unwrap()
         .contains(OUTSIDE_TOOLS_NOTE));
@@ -1982,7 +1993,7 @@ async fn mcp_result_is_cut() {
 
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1, resp2]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1, resp2]))
         .mount(&server)
         .await;
 
@@ -2215,7 +2226,7 @@ async fn screenshot_run(vision: bool) -> (Vec<ChatEvent>, Vec<serde_json::Value>
     )]);
     Mock::given(method("POST"))
         .and(path("/v1/chat/completions"))
-        .respond_with(QueueResponder::new(vec![resp1, sse_text("Done.")]))
+        .respond_with(QueueResponder::new(vec![start_fake(), resp1, sse_text("Done.")]))
         .mount(&server)
         .await;
 
@@ -2257,8 +2268,8 @@ async fn screenshot_run(vision: bool) -> (Vec<ChatEvent>, Vec<serde_json::Value>
     assert!(res.is_ok());
 
     let reqs = server.received_requests().await.unwrap();
-    assert_eq!(reqs.len(), 2);
-    let body: serde_json::Value = reqs[1].body_json().unwrap();
+    assert_eq!(reqs.len(), 3);
+    let body: serde_json::Value = reqs[2].body_json().unwrap();
     let msgs = body["messages"].as_array().unwrap().clone();
     let evs = events.lock().unwrap().clone();
     (evs, msgs)
@@ -2279,7 +2290,8 @@ async fn tool_image_reaches_a_vision_model_and_the_card() {
         ChatEvent::ToolResult { outcome: ToolOutcome::Text { output, images }, .. }
             if output == "shot\n[image image/png]" && images == &vec![png()]
     )));
-    let tool = msgs.iter().find(|m| m["role"] == "tool").unwrap();
+    // The last result: the first is the server starting.
+    let tool = msgs.iter().rev().find(|m| m["role"] == "tool").unwrap();
     assert_eq!(tool["content"], "shot\n[image image/png]");
     let last = msgs.last().unwrap();
     assert_eq!(last["role"], "user");
@@ -2298,7 +2310,8 @@ async fn tool_image_never_reaches_a_model_without_vision() {
         ChatEvent::ToolResult { outcome: ToolOutcome::Text { images, .. }, .. }
             if images == &vec![png()]
     )));
-    let tool = msgs.iter().find(|m| m["role"] == "tool").unwrap();
+    // The last result: the first is the server starting.
+    let tool = msgs.iter().rev().find(|m| m["role"] == "tool").unwrap();
     assert_eq!(
         tool["content"],
         format!("shot\n[image image/png]{}", aidp_lib::tools::agent::IMAGES_NOT_SENT)
@@ -2958,4 +2971,84 @@ async fn hyper_mode_keeps_an_online_tool_that_needs_a_sign_in() {
     assert_eq!((saved[0].name.as_str(), saved[0].signed_in), ("web", Some(false)));
     let last = bodies[1]["messages"].as_array().unwrap().last().unwrap().clone();
     assert!(last["content"].as_str().unwrap().contains("sign in"), "got: {last}");
+}
+
+#[tokio::test]
+async fn outside_tools_start_only_when_the_model_asks() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(QueueResponder::new(vec![
+            // A tool of a server it hasn't started, and a server that isn't there.
+            sse_tool_calls(&[
+                ("c1", "mcp__fake__echo", json!({"text": "hi"})),
+                ("c2", "use_outside_tools", json!({"server": "nope"})),
+            ]),
+            start_fake(),
+            // Asking twice starts it once.
+            start_fake(),
+            sse_text("Yes."),
+        ]))
+        .mount(&server)
+        .await;
+
+    let p = make_provider(&server);
+    let (channel, events) = capture();
+    let approvals = Approvals::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let res = run(AgentRun {
+        provider: &p,
+        model: "test-model".into(),
+        messages: vec![ChatMessage { role: Role::User, content: "reply with yes".into() }],
+        root: dir.path().to_path_buf(),
+        approvals: &approvals,
+        out: channel,
+        cancel: CancellationToken::new(),
+        command_timeout: Duration::from_secs(5),
+        local: Default::default(),
+        text_limit: aidp_lib::tools::READ_LIMIT,
+        review_at_end: false,
+        hyper: None,
+        run_commands: false,
+        command_allowed: &|_| false,
+        vision: false,
+        servers: None,
+        mcp: Some(McpAccess { hub: &hub, servers: vec![fake_config("", true)] }),
+    })
+    .await;
+    assert!(res.is_ok());
+
+    let bodies: Vec<serde_json::Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.body_json().unwrap())
+        .collect();
+    let names = |b: &serde_json::Value| -> Vec<String> {
+        b["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap().to_string()).collect()
+    };
+    // Nothing started before it was asked for: only the list of servers was sent.
+    let first = names(&bodies[0]);
+    assert!(first.contains(&"use_outside_tools".to_string()));
+    assert!(!first.iter().any(|n| n.starts_with("mcp__")));
+    let offer = bodies[0]["tools"].as_array().unwrap().iter().find(|t| t["function"]["name"] == "use_outside_tools").unwrap().clone();
+    assert!(offer["function"]["description"].as_str().unwrap().contains("fake (node"));
+
+    let msgs = bodies[1]["messages"].as_array().unwrap();
+    let results: Vec<&str> = msgs.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
+    assert!(results[0].ends_with("Start fake first with use_outside_tools, then call its tools."), "{}", results[0]);
+    assert!(results[1].contains("There is no outside tool server named \"nope\""), "{}", results[1]);
+
+    assert!(names(&bodies[2]).contains(&"mcp__fake__echo".to_string()));
+    let starts = events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| matches!(e, ChatEvent::ToolResult { outcome: ToolOutcome::Ok { summary }, .. } if summary == "3 tools"))
+        .count();
+    assert_eq!(starts, 1);
+    hub.stop_all().await;
 }

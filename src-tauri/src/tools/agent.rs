@@ -4,7 +4,7 @@ use super::risky;
 use super::run;
 use super::servers::Servers;
 use super::{
-    agent_system_for, head, hyper_specs, hyper_system, server_specs, show_arguments, specs_for, ToolAction,
+    agent_system_for, head, hyper_specs, hyper_system, outside_tools_spec, server_specs, USE_OUTSIDE_TOOLS, show_arguments, specs_for, ToolAction,
     ToolOutcome, HYPER_MAX_STEPS, MAX_STEPS, SERVER_WAIT,
 };
 use crate::connections::{AppError, Services};
@@ -242,65 +242,25 @@ pub async fn run_with_images(
     if args.hyper.is_some() {
         specs_list.extend(hyper_specs());
     }
+    // Outside tool servers start when the model asks for one (`use_outside_tools`).
+    let offered: Vec<(String, String)> = args
+        .mcp
+        .iter()
+        .flat_map(|mcp| mcp.servers.iter().filter(|s| s.enabled))
+        .map(|s| (s.name.clone(), crate::mcp::describe(&s.command)))
+        .collect();
+    if !offered.is_empty() {
+        specs_list.push(outside_tools_spec(&offered));
+    }
     let builtin_count = specs_list.len();
+    let mut started: Vec<u32> = Vec::new();
     // Lives until the run ends, so the idle stop can't take a server away mid-run.
     // Taken before the starts, so a Test in Settings sees this run and leaves them up.
+    // Each server started in this run stays held until it ends, so the idle stop
+    // can't take one away mid-run.
     let mut holds = Vec::new();
-    if let Some(mcp) = &args.mcp {
-        let ids: Vec<u32> = mcp.servers.iter().filter(|s| s.enabled).map(|s| s.id).collect();
-        holds.push(mcp.hub.hold(&ids));
-    }
-    if let Some(mcp) = &args.mcp {
-        let mut enabled_ids = Vec::new();
-        for server in mcp.servers.iter().filter(|s| s.enabled) {
-            let id = args.approvals.next_id();
-            args.out
-                .send(ChatEvent::ToolCall {
-                    id,
-                    action: ToolAction::McpStart {
-                        server: server.name.clone(),
-                    },
-                    needs_answer: false,
-                })
-                .map_err(|_| ProviderError::Cancelled)?;
 
-            match mcp.hub.start(server, &args.cancel).await {
-                Ok(n) => {
-                    args.out
-                        .send(ChatEvent::ToolResult {
-                            id,
-                            outcome: ToolOutcome::Ok {
-                                summary: format!("{n} tools"),
-                            },
-                        })
-                        .map_err(|_| ProviderError::Cancelled)?;
-                    enabled_ids.push(server.id);
-                }
-                Err(McpError::Stopped) => {
-                    let _ = args.out.send(ChatEvent::ToolResult {
-                        id,
-                        outcome: ToolOutcome::Stopped,
-                    });
-                    return Err(ProviderError::Cancelled);
-                }
-                Err(e) => {
-                    let message =
-                        head(&e.to_string(), crate::tools::OUTPUT_LIMIT.min(args.text_limit));
-                    args.out
-                        .send(ChatEvent::ToolResult {
-                            id,
-                            outcome: ToolOutcome::Error { message },
-                        })
-                        .map_err(|_| ProviderError::Cancelled)?;
-                }
-            }
-        }
-        if !enabled_ids.is_empty() {
-            specs_list.extend(mcp.hub.specs(&enabled_ids).await);
-        }
-    }
-
-    let outside = specs_list.len() > builtin_count;
+    let outside = !offered.is_empty();
     let mut full_messages = vec![ChatMessage {
         role: Role::System,
         content: if args.hyper.is_some() {
@@ -482,6 +442,67 @@ pub async fn run_with_images(
                         return Err(ProviderError::Cancelled);
                     }
                 }
+                continue;
+            }
+
+            if call.name == USE_OUTSIDE_TOOLS
+                && let Some(mcp) = args.mcp.as_ref()
+            {
+                let wanted = call.input.get("server").and_then(|v| v.as_str()).unwrap_or("");
+                let Some(cfg) = mcp.servers.iter().find(|s| s.enabled && s.name == wanted).cloned() else {
+                    let names: Vec<&str> = offered.iter().map(|(n, _)| n.as_str()).collect();
+                    let err = format!("There is no outside tool server named {wanted:?}. Connected: {}.", names.join(", "));
+                    invalid(&args.out, &mut results, id, &call.name, call.id, err)?;
+                    continue;
+                };
+                let action = ToolAction::McpStart { server: cfg.name.clone() };
+                if started.contains(&cfg.id) {
+                    let run = run::ToolRun {
+                        for_model: "It is started already: call its tools.".to_string(),
+                        is_error: false,
+                        outcome: ToolOutcome::Ok { summary: "Started already".to_string() },
+                    };
+                    card_with_result(&args.out, &mut results, id, call.id, action, run)?;
+                    continue;
+                }
+                args.out
+                    .send(ChatEvent::ToolCall { id, action, needs_answer: false })
+                    .map_err(|_| ProviderError::Cancelled)?;
+                holds.push(mcp.hub.hold(&[cfg.id]));
+                let run = match mcp.hub.start(&cfg, &args.cancel).await {
+                    Ok(n) => {
+                        let specs = mcp.hub.specs(&[cfg.id]).await;
+                        let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
+                        let for_model = format!(
+                            "Started. Its tools, which you can call from your next step: {}",
+                            names.join(", ")
+                        );
+                        specs_list.extend(specs);
+                        started.push(cfg.id);
+                        run::ToolRun {
+                            for_model,
+                            is_error: false,
+                            outcome: ToolOutcome::Ok { summary: format!("{n} tools") },
+                        }
+                    }
+                    Err(McpError::Stopped) => {
+                        let _ = args.out.send(ChatEvent::ToolResult { id, outcome: ToolOutcome::Stopped });
+                        return Err(ProviderError::Cancelled);
+                    }
+                    Err(e) => error_run(head(&e.to_string(), crate::tools::OUTPUT_LIMIT.min(args.text_limit))),
+                };
+                finish(&args.out, &mut results, id, call.id, run)?;
+                continue;
+            }
+            // A tool of a server the model hasn't started yet.
+            if let Some((server, _)) = split_name(&call.name)
+                && offered.iter().any(|(name, _)| name == server)
+                && !specs_list[builtin_count..]
+                    .iter()
+                    .any(|s| split_name(&s.name).is_some_and(|(own, _)| own == server))
+            {
+                let err = format!("Start {server} first with {USE_OUTSIDE_TOOLS}, then call its tools.");
+                invalid(&args.out, &mut results, id, &call.name, call.id, err)?;
                 continue;
             }
 

@@ -76,6 +76,18 @@ pub struct ServerConfig {
     pub signed_in: Option<bool>,
 }
 
+/// A server's command in a few words, for the model: an online one's host, or the
+/// start of a program's command line.
+pub fn describe(command: &str) -> String {
+    match web_address(command) {
+        Some(url) => format!("online, {}", url.host_str().unwrap_or("")),
+        None => {
+            let short: String = command.chars().take(60).collect();
+            if short.len() < command.len() { format!("{short}…") } else { short }
+        }
+    }
+}
+
 /// Whether the command is a web address: an online server instead of a program.
 fn looks_online(command: &str) -> bool {
     let starts = |p: &str| command.get(..p.len()).is_some_and(|s| s.eq_ignore_ascii_case(p));
