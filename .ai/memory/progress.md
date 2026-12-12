@@ -142,6 +142,8 @@ Online MCP servers (decision 0039) done 2026-12-12 by Claude Code (Opus 5.5), th
 
 Retry with another model (decision 0040) done 2026-12-12 by Claude Code (Opus 5.5), from the human's shared note, on branch `m6-retry-with` (on top of `m6-online-tools`). Gate green, live check passed (`log/2026-12-12-m6-retry-with.md`). Next step: the human checks TinyFish's Test and decides on releasing both as rc.16.
 
+Outside tools start on demand (decision 0041) done 2026-12-12 by Claude Code (Opus 5.5), the human's "Models are starting tools even when its not required", on `m6-retry-with`: `use_outside_tools` in `tools/agent.rs`. Gate green. The same screenshot showed TinyFish loading 47 tools, so the 2025-11-25 fix works. Next step: release with online servers and Retry with as rc.16 when the human says so.
+
 ## Next 3 tasks
 
 1. Effort live check with the human's keys (checklist in `.ai/memory/log/2026-11-21-m6-effort-levels.md`). The branch was merged into main by fast-forward on the human's "Merge into main" and pushed on "Push main" (`ad2521d`, CI run 44906035289 green on three OSes). Released as `0.1.0-rc.9` on the human's "publish new release" (2026-11-21; includes effort levels and the attachment index, migration 11). Pushed `687baa1`; CI run 44908955378 green on three OSes. Release run 44909303502 passed; every `.sig` and `latest.json` entry signed by key EE9A69E11D7D346C; `v0.1.0-rc.9` published 2026-11-21 13:43 UTC as a normal release, `releases/latest/download/latest.json` serves 0.1.0-rc.9. Next step: the human confirms the installed app updates to rc.9, then the effort live check.

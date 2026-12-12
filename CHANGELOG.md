@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Outside tools start only when needed:** the agent no longer starts every connected tool server, and sends all their tools, at the start of every reply. It sees a list of them and starts one when the task needs it, so simple questions are faster and small local models aren't swamped.
+
 ### Added
 - **Retry with another model:** when a reply fails, for example because a provider's limit is reached, **Retry with: [model]** under it carries the request on with the model you pick. A task keeps its progress: the new model is told which steps were done and what was written. The model picker switches to it.
 - **Online MCP services:** Outside tools now takes a web address as well as a command. **Sign in** through your browser, or paste a token for services such as GitHub; both are kept in your system's keychain. One-click buttons for Context7, Figma's desktop app, GitHub, Linear, Notion, Sentry, Supabase and TinyFish.
