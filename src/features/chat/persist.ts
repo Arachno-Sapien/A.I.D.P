@@ -12,6 +12,7 @@ export interface StoredEnvelope {
   /** The whole error, so a provider error keeps its message after a restart. */
   error?: UiMessage["error"];
   effortIgnored?: true;
+  request?: UiMessage["request"];
 }
 
 /** Tool images show only while the app runs; a saved chat keeps their text (decision 0031). */
@@ -34,6 +35,7 @@ export function toStored(m: UiMessage): string {
     attachments: m.attachments,
     error: m.error,
     effortIgnored: m.effortIgnored ? true : undefined,
+    request: m.request,
   };
   return JSON.stringify(envelope);
 }
@@ -91,5 +93,6 @@ export function fromStored(rowOrJson: StoredMessage | string): UiMessage {
     modelName,
     error,
     ...(parsed?.effortIgnored ? { effortIgnored: true } : {}),
+    ...(parsed?.request ? { request: parsed.request } : {}),
   };
 }

@@ -14,7 +14,10 @@ import {
   type ToolOutcome,
 } from "../../lib/bindings";
 import { useModelsStore } from "../models/store";
+import { appErrorText } from "./appErrorText";
+import { errorText } from "./errorText";
 import { fromStored, toStored } from "./persist";
+import { attemptSummary, CARRY_ON, fitHistory } from "./retry";
 
 export type MessageStatus = "streaming" | "complete" | "stopped" | "error";
 
@@ -103,6 +106,14 @@ export interface SendExtra {
   hyper?: boolean;
 }
 
+/** How a reply was asked for, so Retry with can ask again the same way. */
+export interface ReplyRequest {
+  agent?: true;
+  hyper?: true;
+  reviewAtEnd?: true;
+  system?: string;
+}
+
 export interface UiMessage {
   id: string;
   role: "user" | "assistant";
@@ -121,6 +132,7 @@ export interface UiMessage {
   effortIgnored?: boolean;
   /** The reply of a Hyper Mode run. */
   hyper?: boolean;
+  request?: ReplyRequest;
 }
 
 export interface ChatHooks {
@@ -161,6 +173,11 @@ export interface ChatStore {
     model: { connectionId: number; modelId: string },
     extra?: SendExtra,
   ): Promise<void>;
+  /**
+   * Asks again with another model after reply `id` failed, with what the failed one did
+   * and wrote. A message says why it can't, or `null`.
+   */
+  retry(id: string, model: { connectionId: number; modelId: string }): Promise<string | null>;
   stop(): Promise<void>;
   applyEvent(id: string, ev: ChatEvent, convId?: number | null): void;
   answer(id: number, approve: boolean): Promise<boolean>;
@@ -174,6 +191,58 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
   // True from Send until the reply starts streaming: a second Send in between
   // (Enter twice, with only attachments to send) would post the message twice.
   let sending = false;
+
+  /** The messages a request takes along: finished ones, with their files. */
+  const historyOf = (messages: UiMessage[], system?: string) => {
+    const history: ChatInput_Deserialize[] = system ? [{ role: "system", content: system }] : [];
+    for (const m of messages) {
+      if (
+        (m.status === "complete" || m.status === "stopped") &&
+        (m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0)
+      ) {
+        history.push({ role: m.role, content: m.content ?? m.text, ...attachmentRefs(m.attachments) });
+      }
+    }
+    return history;
+  };
+
+  /** Runs a reply whose placeholder is on screen, and marks it failed if it can't start. */
+  const run = async (
+    assistantId: string,
+    history: ChatInput_Deserialize[],
+    model: { connectionId: number; modelId: string },
+    options: { agent: boolean; hyper: boolean; reviewAtEnd: boolean; runCommands: boolean },
+    activeConvId: number | null,
+  ) => {
+    const channel = new Channel<ChatEvent_Deserialize>();
+    channel.onmessage = (ev: ChatEvent_Deserialize) => {
+      store.getState().applyEvent(assistantId, ev, activeConvId);
+    };
+
+    const res = options.agent
+      ? await commands.runAgent(
+          surface,
+          model.connectionId,
+          model.modelId,
+          history,
+          {
+            reviewAtEnd: options.reviewAtEnd,
+            runCommands: options.runCommands,
+            hyper: options.hyper,
+          },
+          channel,
+        )
+      : await commands.sendMessage(surface, model.connectionId, model.modelId, history, channel);
+    if (res.status === "error") {
+      inFlightReplies.delete(assistantId);
+      store.setState((state) => ({
+        messages: state.messages.map((m) =>
+          m.id === assistantId ? { ...m, status: "error", commandError: res.error } : m,
+        ),
+        streaming: false,
+      }));
+    }
+  };
 
   const store = create<ChatStore>((set, get) => ({
     messages: [],
@@ -382,26 +451,18 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
         modelRef,
         modelName,
         ...(extra?.hyper ? { hyper: true } : {}),
+        request: {
+          ...(isAgent ? { agent: true } : {}),
+          ...(extra?.hyper ? { hyper: true } : {}),
+          ...(extra?.reviewAtEnd ? { reviewAtEnd: true } : {}),
+          ...(extra?.system && !isAgent ? { system: extra.system } : {}),
+        },
       };
 
       // History and the lock come before the first await: while the message is
       // saved the user can't switch chats, and the history can't pick up another
       // chat's messages. Only the files this message takes leave the composer.
-      if (extra?.system && !isAgent) {
-        history.push({ role: "system", content: extra.system });
-      }
-      for (const m of get().messages) {
-        if (
-          (m.status === "complete" || m.status === "stopped") &&
-          (m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0)
-        ) {
-          history.push({
-            role: m.role,
-            content: m.content ?? m.text,
-            ...attachmentRefs(m.attachments),
-          });
-        }
-      }
+      history.push(...historyOf(get().messages, isAgent ? undefined : extra?.system));
       history.push({
         role: "user",
         content: extra?.content ?? trimmed,
@@ -471,42 +532,84 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
         sending = false;
       }
 
-      const channel = new Channel<ChatEvent_Deserialize>();
-      channel.onmessage = (ev: ChatEvent_Deserialize) => {
-        get().applyEvent(assistantId, ev, activeConvId);
-      };
+      await run(
+        assistantId,
+        history,
+        model,
+        {
+          agent: isAgent,
+          hyper: extra?.hyper ?? false,
+          reviewAtEnd: extra?.reviewAtEnd ?? false,
+          runCommands: extra?.runCommands ?? false,
+        },
+        activeConvId,
+      );
+    },
 
-      const res = isAgent
-        ? await commands.runAgent(
-            surface,
-            model.connectionId,
-            model.modelId,
-            history,
-            {
-              reviewAtEnd: extra?.reviewAtEnd ?? false,
-              runCommands: extra?.runCommands ?? false,
-              hyper: extra?.hyper ?? false,
-            },
-            channel,
-          )
-        : await commands.sendMessage(
-            surface,
-            model.connectionId,
-            model.modelId,
-            history,
-            channel,
-          );
-      if (res.status === "error") {
-        inFlightReplies.delete(assistantId);
-        set((state) => ({
-          messages: state.messages.map((m) =>
-            m.id === assistantId
-              ? { ...m, status: "error", commandError: res.error }
-              : m,
-          ),
-          streaming: false,
-        }));
+    retry: async (id, model) => {
+      const messages = get().messages;
+      const at = messages.findIndex((m) => m.id === id);
+      const failed = messages[at];
+      if (!failed || failed.status !== "error" || get().streaming || sending) return null;
+      let askedAt = at - 1;
+      while (askedAt >= 0 && messages[askedAt].role !== "user") askedAt -= 1;
+      const asked = messages[askedAt];
+      if (!asked) return null;
+      const request = failed.request ?? {};
+      // Hyper Mode was turned off since: it must not come back on by itself.
+      if (request.hyper && !get().hyper) {
+        return "Turn Hyper Mode back on to carry on this task.";
       }
+
+      const known = useModelsStore
+        .getState()
+        .chatModels.find((m) => m.connectionId === model.connectionId && m.modelId === model.modelId);
+      if (request.agent && known?.supportsTools === false) {
+        return "That model can't use tools, so it can't carry on this task.";
+      }
+      const why = failed.commandError
+        ? appErrorText(failed.commandError)
+        : failed.error
+          ? errorText(failed.error)
+          : "unknown";
+      const history = historyOf(messages.slice(0, askedAt), request.system);
+      history.push({ role: "user", content: asked.content ?? asked.text, ...attachmentRefs(asked.attachments) });
+      const summary = attemptSummary(failed, why);
+      if (summary) {
+        history.push({ role: "assistant", content: summary }, { role: "user", content: CARRY_ON });
+      }
+
+      const placeholder: UiMessage = {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        text: "",
+        target: failed.target,
+        parts: request.agent ? [] : undefined,
+        status: "streaming",
+        modelRef: `${model.connectionId}:${model.modelId}`,
+        modelName: known?.displayName || known?.modelId || model.modelId,
+        ...(request.hyper ? { hyper: true } : {}),
+        request,
+      };
+      const convId = get().conversationId;
+      inFlightReplies.set(placeholder.id, { message: placeholder, convId });
+      set((state) => ({ messages: [...state.messages, placeholder], streaming: true }));
+      // The next message goes to it too: the first model is likely still out of reach.
+      void useModelsStore.getState().select(model);
+      await run(
+        placeholder.id,
+        fitHistory(history, known?.contextTokens),
+        model,
+        {
+          agent: Boolean(request.agent),
+          hyper: Boolean(request.hyper),
+          reviewAtEnd: Boolean(request.reviewAtEnd),
+          // Asked for one task, so a retry asks for its commands again.
+          runCommands: false,
+        },
+        convId,
+      );
+      return null;
     },
 
     applyEvent: (id: string, ev: ChatEvent, convId?: number | null) => {

@@ -21,6 +21,7 @@ vi.mock("../../lib/bindings", () => ({
     discardAttachment: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     listConnections: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     chatModels: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
+    setDefaultModel: vi.fn().mockResolvedValue({ status: "ok", data: null }),
   },
 }));
 
@@ -32,7 +33,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { commands } from "../../lib/bindings";
 import { useModelsStore } from "../models/store";
-import { createChatStore, useChatStore } from "./store";
+import { createChatStore, useChatStore, type UiMessage } from "./store";
 
 describe("useChatStore", () => {
   beforeEach(() => {
@@ -914,5 +915,97 @@ describe("attachments", () => {
     expect(commands.sendMessage).not.toHaveBeenCalled();
     expect(useChatStore.getState().attachNotice).toBe("This model can't read images");
     expect(useChatStore.getState().pending).toHaveLength(1);
+  });
+
+  describe("retry with another model", () => {
+    const models = [
+      { connectionId: 1, connectionLabel: "A", modelId: "m1", displayName: "Model One", isLocal: false, supportsTools: true, contextTokens: null },
+      { connectionId: 2, connectionLabel: "B", modelId: "m2", displayName: "Model Two", isLocal: false, supportsTools: true, contextTokens: null },
+      { connectionId: 3, connectionLabel: "C", modelId: "m3", displayName: "No Tools", isLocal: false, supportsTools: false, contextTokens: null },
+    ];
+    const failedTask: UiMessage[] = [
+      { id: "u0", role: "user", text: "Hi", status: "complete" },
+      { id: "a0", role: "assistant", text: "Hello!", status: "complete" },
+      { id: "u1", role: "user", text: "Build it", content: "[file] Build it", status: "complete" },
+      {
+        id: "a1",
+        role: "assistant",
+        text: "Starting.",
+        status: "error",
+        modelRef: "1:m1",
+        modelName: "Model One",
+        error: { kind: "rateLimited", retryAfterSecs: null },
+        request: { agent: true, reviewAtEnd: true },
+        parts: [
+          { kind: "text", text: "Starting." },
+          { kind: "step", step: { id: 1, action: { tool: "runCommand", command: "npm test", folder: "C:/p" }, needsAnswer: false, outcome: { status: "command", exitCode: 0, output: "", timedOut: false } } },
+        ],
+      },
+    ];
+
+    beforeEach(() => {
+      useModelsStore.setState({ chatModels: models as never, selected: { connectionId: 1, modelId: "m1" } });
+      useChatStore.setState({ messages: failedTask, streaming: false, conversationId: 5, hyper: false });
+    });
+
+    it("carries the task on with the chosen model, with what the first one did", async () => {
+      const note = await useChatStore.getState().retry("a1", { connectionId: 2, modelId: "m2" });
+      expect(note).toBeNull();
+
+      const [surface, conn, model, history, options] = vi.mocked(commands.runAgent).mock.calls[0];
+      expect([surface, conn, model]).toEqual(["chat", 2, "m2"]);
+      expect(options).toEqual({ reviewAtEnd: true, runCommands: false, hyper: false });
+      expect(history.map((h) => h.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+      expect(history[2].content).toBe("[file] Build it");
+      expect(history[3].content).toContain("Model One started on this and stopped with an error: The provider is rate limiting you");
+      expect(history[3].content).toContain("- Ran `npm test` (exit code 0)");
+      expect(history[4].content).toMatch(/^Carry on from where that stopped/);
+
+      // The failed reply stays; the new one comes after it, and the picker follows.
+      const msgs = useChatStore.getState().messages;
+      expect(msgs.map((m) => m.id).slice(0, 4)).toEqual(["u0", "a0", "u1", "a1"]);
+      expect(msgs[4]).toMatchObject({ role: "assistant", modelName: "Model Two", parts: [], request: { agent: true, reviewAtEnd: true } });
+      expect(useModelsStore.getState().selected).toEqual({ connectionId: 2, modelId: "m2" });
+      expect(commands.setDefaultModel).toHaveBeenCalledWith(2, "m2");
+    });
+
+    it("asks a plain chat again as it was, when the failed reply has nothing to hand over", async () => {
+      useChatStore.setState({
+        messages: [
+          { id: "u1", role: "user", text: "Hi", status: "complete" },
+          { id: "a1", role: "assistant", text: "", status: "error", request: { system: "Be brief." }, commandError: { kind: "keyMissing" } },
+        ],
+      });
+      await useChatStore.getState().retry("a1", { connectionId: 2, modelId: "m2" });
+      expect(commands.runAgent).not.toHaveBeenCalled();
+      const history = vi.mocked(commands.sendMessage).mock.calls[0][3];
+      expect(history).toEqual([
+        { role: "system", content: "Be brief." },
+        { role: "user", content: "Hi" },
+      ]);
+    });
+
+    it("won't turn Hyper Mode back on, or give a task to a model without tools", async () => {
+      useChatStore.setState({
+        messages: failedTask.map((m) => (m.id === "a1" ? { ...m, request: { agent: true, hyper: true } } : m)),
+      });
+      expect(await useChatStore.getState().retry("a1", { connectionId: 2, modelId: "m2" })).toMatch(/Hyper Mode/);
+      useChatStore.setState({ messages: failedTask });
+      expect(await useChatStore.getState().retry("a1", { connectionId: 3, modelId: "m3" })).toMatch(/can't use tools/);
+      expect(commands.runAgent).not.toHaveBeenCalled();
+      expect(useChatStore.getState().messages).toHaveLength(4);
+    });
+
+    it("only a failed reply can be retried", async () => {
+      expect(await useChatStore.getState().retry("a0", { connectionId: 2, modelId: "m2" })).toBeNull();
+      expect(commands.sendMessage).not.toHaveBeenCalled();
+      expect(commands.runAgent).not.toHaveBeenCalled();
+    });
+
+    it("remembers how a reply was asked for after a restart", async () => {
+      const { fromStored, toStored } = await import("./persist");
+      const back = fromStored(toStored(failedTask[3]));
+      expect(back.request).toEqual({ agent: true, reviewAtEnd: true });
+    });
   });
 });

@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Composer } from "../chat/Composer";
 import { HyperToggle, useHyper } from "../chat/HyperToggle";
 import { MessageList } from "../chat/MessageList";
+import type { RetryHandler } from "../chat/RetryWith";
 import { ModelPicker } from "../chat/ModelPicker";
 import type { ApplyTarget, SendExtra, ToolStep, UiMessage } from "../chat/store";
 import { useModelsStore } from "../models/store";
@@ -30,6 +31,11 @@ export function textBudget(contextTokens?: number | null): number {
     return 100_000;
   }
   return Math.min(100_000, 2 * contextTokens);
+}
+
+// Outside the component, so it is the same on every render (see MessageItem).
+function retryReply(...[message, model]: Parameters<RetryHandler>) {
+  return useWorkspaceChatStore.getState().retry(message.id, model);
 }
 
 export function AiPanel({ onApply }: AiPanelProps) {
@@ -458,6 +464,7 @@ export function AiPanel({ onApply }: AiPanelProps) {
         messages={messages}
         onApply={handleApply}
         renderStep={renderStep}
+        onRetry={retryReply}
       />
 
       {!streaming && <ReviewCard />}

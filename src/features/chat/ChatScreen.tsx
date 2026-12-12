@@ -6,6 +6,7 @@ import { Composer } from "./Composer";
 import { ConversationList, LIST_MIN, LIST_WIDTH } from "./ConversationList";
 import { HyperToggle, useHyper } from "./HyperToggle";
 import { MessageList } from "./MessageList";
+import type { RetryHandler } from "./RetryWith";
 import { ModelPicker } from "./ModelPicker";
 import { Splitter } from "../workspace/Splitter";
 import { ToolStepView } from "../workspace/ToolStepView";
@@ -217,7 +218,11 @@ export function ChatScreen({
 // Only the messages re-render on each streamed chunk.
 function ChatMessages() {
   const messages = useChatStore((s) => s.messages);
-  return <MessageList messages={messages} renderStep={renderStep} />;
+  return <MessageList messages={messages} renderStep={renderStep} onRetry={retry} />;
+}
+
+function retry(...[message, model]: Parameters<RetryHandler>) {
+  return useChatStore.getState().retry(message.id, model);
 }
 
 // Outside the component, so it is the same on every render (see MessageItem).

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The real Markdown, counted: each call is one render of one message's text.
@@ -137,5 +137,31 @@ describe("MessageList", () => {
     const plain: UiMessage = { id: "a2", role: "assistant", text: "two", status: "complete" };
     const { getAllByText } = render(<MessageList messages={[ignored, plain]} />);
     expect(getAllByText("This model ignored the effort level, so it's now off for this model.")).toHaveLength(1);
+  });
+
+  it("offers Retry with under the last reply when it failed, and only there", async () => {
+    const { useModelsStore } = await import("../models/store");
+    useModelsStore.setState({
+      chatModels: [
+        { connectionId: 1, connectionLabel: "A", modelId: "m1", displayName: "Model One", isLocal: false, supportsTools: true },
+        { connectionId: 2, connectionLabel: "B", modelId: "m2", displayName: "Model Two", isLocal: false, supportsTools: true },
+      ] as never,
+    });
+    const onRetry = vi.fn().mockResolvedValue("Turn Hyper Mode back on to carry on this task.");
+    const error = { kind: "rateLimited", retryAfterSecs: null } as const;
+    const messages: UiMessage[] = [
+      { id: "1", role: "assistant", text: "", status: "error", error, modelRef: "1:m1" },
+      { id: "2", role: "user", text: "again", status: "complete" },
+      { id: "3", role: "assistant", text: "", status: "error", error, modelRef: "1:m1" },
+    ];
+    render(<MessageList messages={messages} onRetry={onRetry} />);
+
+    expect(screen.getAllByText(/rate limiting/)).toHaveLength(2);
+    const pick = screen.getByLabelText("Retry with:") as HTMLSelectElement;
+    // Another model than the one that failed, first.
+    expect(pick.value).toBe("2:m2");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledWith(messages[2], { connectionId: 2, modelId: "m2" });
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Hyper Mode/);
   });
 });

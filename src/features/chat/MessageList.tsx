@@ -5,18 +5,22 @@ import { appErrorText } from "./appErrorText";
 import { AttachmentChip } from "./AttachmentChip";
 import { errorText } from "./errorText";
 import { Markdown } from "./Markdown";
+import { RetryWith, type RetryHandler } from "./RetryWith";
 import type { ToolStep, UiMessage } from "./store";
 
 export interface MessageListProps {
   messages: UiMessage[];
   onApply?: (code: string, language: string, message: UiMessage) => void;
   renderStep?: (step: ToolStep) => ReactNode;
+  /** Offered under the last reply when it failed. */
+  onRetry?: RetryHandler;
 }
 
 export function MessageList({
   messages,
   onApply,
   renderStep,
+  onRetry,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   // Only the messages near the view are on the page: a rendered reply
@@ -89,6 +93,8 @@ export function MessageList({
               msg={messages[item.index]}
               onApply={onApply}
               renderStep={renderStep}
+              // Only the last: a retry adds its reply at the end.
+              onRetry={item.index === messages.length - 1 ? onRetry : undefined}
             />
           </div>
         ))}
@@ -110,6 +116,7 @@ interface MessageItemProps {
   msg: UiMessage;
   onApply?: MessageListProps["onApply"];
   renderStep?: MessageListProps["renderStep"];
+  onRetry?: RetryHandler;
 }
 
 /**
@@ -122,6 +129,7 @@ const MessageItem = memo(function MessageItem({
   msg,
   onApply,
   renderStep,
+  onRetry,
 }: MessageItemProps) {
   return (
         <div
@@ -217,6 +225,7 @@ const MessageItem = memo(function MessageItem({
                       {errorText(msg.error)}
                     </div>
                   )}
+                {msg.status === "error" && onRetry && <RetryWith message={msg} onRetry={onRetry} />}
               </>
             )}
           </div>
