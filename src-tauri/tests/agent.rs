@@ -3035,7 +3035,10 @@ async fn outside_tools_start_only_when_the_model_asks() {
     assert!(first.contains(&"use_outside_tools".to_string()));
     assert!(!first.iter().any(|n| n.starts_with("mcp__")));
     let offer = bodies[0]["tools"].as_array().unwrap().iter().find(|t| t["function"]["name"] == "use_outside_tools").unwrap().clone();
-    assert!(offer["function"]["description"].as_str().unwrap().contains("fake (node"));
+    let offered = offer["function"]["description"].as_str().unwrap().to_string();
+    assert!(offered.contains("fake (a program on this computer)"), "{offered}");
+    // Never the command line: it could hold a token.
+    assert!(!offered.contains("node"), "{offered}");
 
     let msgs = bodies[1]["messages"].as_array().unwrap();
     let results: Vec<&str> = msgs.iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();

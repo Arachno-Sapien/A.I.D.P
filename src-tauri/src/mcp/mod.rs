@@ -76,15 +76,12 @@ pub struct ServerConfig {
     pub signed_in: Option<bool>,
 }
 
-/// A server's command in a few words, for the model: an online one's host, or the
-/// start of a program's command line.
+/// A server in a few words, for the model. Never a program's command line: the model's
+/// provider sees it, and a careless one can hold a token. An online one's host is safe.
 pub fn describe(command: &str) -> String {
     match web_address(command) {
         Some(url) => format!("online, {}", url.host_str().unwrap_or("")),
-        None => {
-            let short: String = command.chars().take(60).collect();
-            if short.len() < command.len() { format!("{short}…") } else { short }
-        }
+        None => "a program on this computer".to_string(),
     }
 }
 
