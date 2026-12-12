@@ -232,6 +232,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 - The file tree and the AI panel can be hidden (Files and AI buttons, `Ctrl+B` and `Ctrl+Alt+B`) and resized by dragging the line beside them; they shrink before the editor does, and the AI panel reopens when a command waits for approval (M6).
 - Every AI edit opens a diff over the editor with Accept and Reject.
 - Every command the model wants to run opens an approval prompt showing the command and folder, with Run and Deny.
+- A failed reply offers **Retry with: [model]**, here and in Chat (decision 0040).
 - A **Hyper Mode** switch (decision 0036), here and in Chat: after one confirmation the agent runs commands, installs software and writes files without asking, until it is turned off. Only risky steps still ask.
 
 **Chat**

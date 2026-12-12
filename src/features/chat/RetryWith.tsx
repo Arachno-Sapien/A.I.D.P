@@ -25,11 +25,13 @@ export function RetryWith({ message, onRetry }: { message: UiMessage; onRetry: R
   // Another model first: the one that failed is likely still out of reach.
   const usable = chatModels.filter((m) => !reason(m));
   const first = usable.find((m) => key(m) !== message.modelRef) ?? usable[0];
-  const [choice, setChoice] = useState(first ? key(first) : "");
+  // Follows the list (it may still be loading) until the user picks one.
+  const [picked, setPicked] = useState<string | null>(null);
+  const choice = picked ?? (first ? key(first) : "");
   const [note, setNote] = useState<string | null>(null);
 
   if (chatModels.length === 0) return null;
-  const picked = parseModelKey(choice);
+  const model = parseModelKey(choice);
 
   return (
     <div className="mt-2 space-y-1">
@@ -38,7 +40,7 @@ export function RetryWith({ message, onRetry }: { message: UiMessage; onRetry: R
         <select
           id={selectId}
           value={choice}
-          onChange={(e) => setChoice(e.target.value)}
+          onChange={(e) => setPicked(e.target.value)}
           className="app-inset min-w-0 max-w-full truncate bg-neutral-800 border border-neutral-700/80 rounded px-2 py-1 text-xs text-neutral-100 focus:outline-none focus:border-neutral-600 cursor-pointer"
         >
           {chatModels.map((m) => {
@@ -54,11 +56,11 @@ export function RetryWith({ message, onRetry }: { message: UiMessage; onRetry: R
         </select>
         <button
           type="button"
-          disabled={!picked}
+          disabled={!model}
           onClick={() => {
-            if (!picked) return;
+            if (!model) return;
             setNote(null);
-            void onRetry(message, picked).then(setNote);
+            void onRetry(message, model).then(setNote);
           }}
           className="px-2.5 py-1 rounded bg-neutral-700 hover:bg-neutral-600 text-neutral-100 font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
         >

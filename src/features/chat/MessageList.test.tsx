@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // The real Markdown, counted: each call is one render of one message's text.
@@ -163,5 +163,25 @@ describe("MessageList", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onRetry).toHaveBeenCalledWith(messages[2], { connectionId: 2, modelId: "m2" });
     expect((await screen.findByRole("alert")).textContent).toMatch(/Hyper Mode/);
+  });
+
+  it("its first choice follows the model list until one is picked", async () => {
+    const { useModelsStore } = await import("../models/store");
+    const one = { connectionId: 1, connectionLabel: "A", modelId: "m1", displayName: "Model One", isLocal: false, supportsTools: true };
+    const two = { ...one, connectionId: 2, modelId: "m2", displayName: "Model Two" };
+    useModelsStore.setState({ chatModels: [one] as never });
+    const error = { kind: "rateLimited", retryAfterSecs: null } as const;
+    const failed: UiMessage = { id: "1", role: "assistant", text: "", status: "error", error, modelRef: "1:m1" };
+    render(<MessageList messages={[failed]} onRetry={vi.fn()} />);
+    const pick = () => screen.getByLabelText("Retry with:") as HTMLSelectElement;
+    expect(pick().value).toBe("1:m1");
+
+    // The rest of the list arrives: another model than the failed one comes first.
+    act(() => useModelsStore.setState({ chatModels: [one, two] as never }));
+    expect(pick().value).toBe("2:m2");
+
+    fireEvent.change(pick(), { target: { value: "1:m1" } });
+    act(() => useModelsStore.setState({ chatModels: [one, two] as never }));
+    expect(pick().value).toBe("1:m1");
   });
 });

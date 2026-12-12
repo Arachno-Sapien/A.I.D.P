@@ -129,6 +129,7 @@ Effort tells a model that can "think" how hard to think before it answers.
 - **Sidebar history:** Click **New chat** to start a fresh thread. Use the filter box to search chats by title. Delete chats with the inline confirmation trash icon. Toggle the chat list using the sidebar icon or `Ctrl+B`, and resize it by dragging the border. Pin important chats to keep them at the top, or archive finished ones into a collapsible Archived section.
 - **Model tag:** Assistant replies display the specific model name used above the reply block.
 - **Markdown & Code:** Replies render formatted tables, lists, blockquotes, and syntax-highlighted code blocks with one-click **Copy**.
+- **Retry with another model:** when a reply fails (a limit reached, a key refused, a provider down), **Retry with:** appears under it. Pick a model and click **Retry**: it gets the same request, the chat so far and, for a task, a list of the steps already done and what was written, so it carries on instead of starting over. The failed reply stays above it, and the model picker switches to the new model. A task in Hyper Mode needs Hyper Mode on to carry on, and only models that can use tools can take over a task.
 - **Attachments:** Click the paperclip, drop files on the window, or paste a screenshot to attach up to 5 files to a message: images (PNG, JPEG, WebP, GIF, up to 3.75 MB), text or code files (up to 512 KB), and PDFs (up to 20 MB). A PDF is read as text, so a scanned PDF without text can't be attached. Models that can't see images (some local models, or a cloud model you set to **Reads images: No** on the Models screen) refuse images before anything is sent. Attachments also work in the workspace's side chat.
 
 ---
@@ -237,6 +238,7 @@ Open the **Settings** tab in the top navigation:
 
 | Symptom | Cause | Solution |
 | --- | --- | --- |
+| **A reply fails because of a limit or an error.** | The provider is rate limiting you, your quota ran out, or the provider is down. | Use **Retry with** under the error to carry on with another model. |
 | **The AI says it can't run commands or add tools.** | It answered as ordinary chat, because **Hyper Mode** (or **Agent** in Workspace) was off when you sent the message. | Turn it on, check the button is yellow, and send the message again. |
 | **Hyper Mode is greyed out.** | The model you picked can't use tools, or a reply is still running. | Pick a model that can use tools, or wait for the reply to finish. |
 | **"Can't reach the provider. Check your internet connection, or start Ollama on the Models page."** | Network disconnected or Ollama server is stopped. | Check your internet connection for cloud models. For local models, go to **Models** and click **Start** under Ollama. |
