@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.20] - 2026-12-23
+
 ### Added
 - **Project instructions:** the Workspace can follow the open folder's `AGENTS.md`, or `CLAUDE.md` when there is none. It asks first (**Read it**, **Follow**, **Don't follow**), and asks again when a file you said yes to changes. A file with hidden characters is never followed.
 - **Your instructions:** write once in **Settings** how you want models to answer and work. It is added to every chat and task.
