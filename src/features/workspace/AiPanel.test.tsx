@@ -16,6 +16,8 @@ vi.mock("../../lib/bindings", () => ({
   commands: {
     sendMessage: vi.fn(),
     stopReply: vi.fn(),
+    projectInstructions: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    followInstructions: vi.fn(),
     listChatModels: vi.fn(),
     runAgent: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     answerTool: vi.fn().mockResolvedValue(true),
@@ -105,6 +107,19 @@ describe("AiPanel", () => {
       "src/a.ts",
       createState("function hello() {\n  return 42;\n}", "a.ts"),
     );
+  });
+
+  it("asks about the project's instructions again when a message is sent", async () => {
+    useWorkspaceStore.setState({ info: { name: "app", path: "/app", isGit: true } });
+    render(<AiPanel />);
+    await act(async () => {});
+    vi.mocked(commands.projectInstructions).mockClear();
+
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "hi" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /send/i })));
+
+    expect(commands.projectInstructions).toHaveBeenCalled();
+    useWorkspaceStore.setState({ info: null });
   });
 
   it("sends on the workspace surface with context", async () => {

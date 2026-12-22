@@ -37,6 +37,10 @@ export const commands = {
 	renameEntry: (from: string, to: string) => typedError<string, WorkspaceError>(__TAURI_INVOKE("rename_entry", { from, to })),
 	/**  Delete from the tree: to the Recycle Bin or Trash, after the UI asked. */
 	deleteEntry: (path: string) => typedError<null, WorkspaceError>(__TAURI_INVOKE("delete_entry", { path })),
+	/**  The open folder's AGENTS.md or CLAUDE.md, and whether the user follows it. */
+	projectInstructions: () => typedError<ProjectInstructions | null, WorkspaceError>(__TAURI_INVOKE("project_instructions")),
+	/**  The user's yes or no to the text whose hash they were shown. */
+	followInstructions: (hash: string, follow: boolean) => typedError<null, WorkspaceError>(__TAURI_INVOKE("follow_instructions", { hash, follow })),
 	runAgent: (surface: ChatSurface, connectionId: number, modelId: string, messages: ChatInput_Deserialize[], options: AgentOptions, onEvent: Channel<ChatEvent_Deserialize>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("run_agent", { surface, connectionId, modelId, messages, options, onEvent })),
 	answerTool: (id: number, approve: boolean) => __TAURI_INVOKE<boolean>("answer_tool", { id, approve }),
 	/**
@@ -71,6 +75,12 @@ export const commands = {
 	listConversations: (workspacePath: string | null) => typedError<Conversation_Serialize[], AppError_Serialize>(__TAURI_INVOKE("list_conversations", { workspacePath })),
 	createConversation: (firstText: string, workspacePath: string | null) => typedError<Conversation_Serialize, AppError_Serialize>(__TAURI_INVOKE("create_conversation", { firstText, workspacePath })),
 	deleteConversation: (id: number) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("delete_conversation", { id })),
+	deleteMessagesFrom: (conversationId: number, messageId: number) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("delete_messages_from", { conversationId, messageId })),
+	/**
+	 *  Asks where to save a chat's Markdown and writes it; false when the user cancels.
+	 *  Rust picks and writes, so the UI never sees a path (decision 0047).
+	 */
+	exportChat: (name: string, markdown: string) => typedError<boolean, AppError_Serialize>(__TAURI_INVOKE("export_chat", { name, markdown })),
 	watchDrops: (onDrop: Channel<Attachments_Deserialize>) => __TAURI_INVOKE<void>("watch_drops", { onDrop }),
 	/**  Opens the file dialog in Rust and adds what the user picks. */
 	pickAttachments: () => typedError<Attachments_Serialize, AppError_Serialize>(__TAURI_INVOKE("pick_attachments")),
@@ -100,6 +110,7 @@ export const commands = {
 	setTheme: (theme: Theme) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_theme", { theme })),
 	setKeepAlive: (keepAlive: KeepAlive) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_keep_alive", { keepAlive })),
 	setCheckUpdates: (enabled: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_check_updates", { enabled })),
+	setCustomInstructions: (text: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_custom_instructions", { text })),
 	listMcpServers: () => typedError<ServerConfig_Serialize[], AppError_Serialize>(__TAURI_INVOKE("list_mcp_servers")),
 	addMcpServer: (name: string, command: string) => typedError<ServerConfig_Serialize, AppError_Serialize>(__TAURI_INVOKE("add_mcp_server", { name, command })),
 	setMcpServerEnabled: (id: number, enabled: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_mcp_server_enabled", { id, enabled })),
@@ -173,6 +184,8 @@ export type AppSettings = {
 	theme: Theme,
 	keepAlive: KeepAlive,
 	checkUpdatesAtStart: boolean,
+	/**  Added to every chat and task (decision 0046); empty means none. */
+	customInstructions: string,
 };
 
 export type Attachment = Attachment_Serialize | Attachment_Deserialize;
@@ -381,6 +394,8 @@ export type ImageInput = {
 	dataBase64: string,
 };
 
+export type InstructionsState = "new" | "changed" | "followed" | "off" | "hidden";
+
 export type KeepAlive = "ollamaDefault" | "fiveMinutes" | "thirtyMinutes" | "oneHour" | "untilFreed" | "afterEachReply";
 
 export type LineEnding = "lf" | "crlf";
@@ -479,6 +494,12 @@ export type NewMessage_Serialize = {
 };
 
 export type OllamaStatus = { state: "notInstalled" } | { state: "stopped" } | { state: "running"; version: string };
+
+export type ProjectInstructions = {
+	file: string,
+	hash: string,
+	state: InstructionsState,
+};
 
 export type ProviderError = ProviderError_Serialize | ProviderError_Deserialize;
 

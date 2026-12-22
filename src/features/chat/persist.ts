@@ -82,6 +82,7 @@ export function fromStored(rowOrJson: StoredMessage | string): UiMessage {
 
   return {
     id: isRow ? String(rowOrJson.id) : crypto.randomUUID(),
+    ...(isRow ? { savedId: rowOrJson.id } : {}),
     role,
     text,
     content: parsed?.content,

@@ -1,12 +1,21 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useEffect, useRef, type ReactNode, type UIEvent } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type UIEvent,
+} from "react";
 import { observeRectOrInitial } from "../../lib/virtual";
 import { appErrorText } from "./appErrorText";
 import { AttachmentChip } from "./AttachmentChip";
 import { errorText } from "./errorText";
 import { Markdown } from "./Markdown";
+import { MessageActions, MessageEditor } from "./MessageActions";
 import { RetryWith, type RetryHandler } from "./RetryWith";
-import type { ToolStep, UiMessage } from "./store";
+import { canTryAgain, type ToolStep, type UiMessage } from "./store";
 
 export interface MessageListProps {
   messages: UiMessage[];
@@ -14,6 +23,12 @@ export interface MessageListProps {
   renderStep?: (step: ToolStep) => ReactNode;
   /** Offered under the last reply when it failed. */
   onRetry?: RetryHandler;
+  /** A reply is running or a send is starting: no Edit or Try again. */
+  streaming?: boolean;
+  /** Offered on the user's messages. */
+  onEdit?: (message: UiMessage, text: string) => void;
+  /** Offered on the last reply. */
+  onTryAgain?: (message: UiMessage) => void;
 }
 
 export function MessageList({
@@ -21,7 +36,21 @@ export function MessageList({
   onApply,
   renderStep,
   onRetry,
+  streaming = false,
+  onEdit,
+  onTryAgain,
 }: MessageListProps) {
+  // Kept here, above the rows: a row scrolled away is unmounted.
+  const [editing, setEditing] = useState<{ id: string; draft: string } | null>(null);
+  // Another chat is open, or the message was replaced.
+  if (editing && !messages.some((m) => m.id === editing.id)) setEditing(null);
+  // Edit again on the open message keeps what was typed.
+  const startEdit = useCallback(
+    (id: string, text: string) => setEditing((e) => (e?.id === id ? e : { id, draft: text })),
+    [],
+  );
+  const setDraft = useCallback((draft: string) => setEditing((e) => e && { ...e, draft }), []);
+  const cancelEdit = useCallback(() => setEditing(null), []);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Only the messages near the view are on the page: a rendered reply
   // (Markdown, highlighted code) holds its memory for as long as it is there.
@@ -34,7 +63,8 @@ export function MessageList({
     // every row on screen.
     measureElement: (el) => el.getBoundingClientRect().height || ESTIMATED_HEIGHT,
     overscan: 4,
-    gap: 16,
+    // The space between messages is the actions under each.
+    gap: 0,
     paddingStart: 24,
     paddingEnd: 24,
     initialRect: { width: 600, height: 800 },
@@ -46,13 +76,16 @@ export function MessageList({
   // until they come back to the end. A new message or another chat follows again.
   const following = useRef(true);
   const lastTop = useRef(0);
-  const shown = useRef<{ count: number; first?: string }>({ count: 0 });
+  const shown = useRef<{ count: number; first?: string; last?: string }>({ count: 0 });
   useEffect(() => {
     const first = messages[0]?.id;
-    if (messages.length !== shown.current.count || first !== shown.current.first) {
+    // An edit can swap the end for as many messages as it removed.
+    const last = messages[messages.length - 1]?.id;
+    const { current } = shown;
+    if (messages.length !== current.count || first !== current.first || last !== current.last) {
       following.current = true;
     }
-    shown.current = { count: messages.length, first };
+    shown.current = { count: messages.length, first, last };
     if (messages.length > 0 && following.current) {
       virtualizer.scrollToIndex(messages.length - 1, { align: "end" });
     }
@@ -81,7 +114,13 @@ export function MessageList({
         className="relative w-full"
         style={{ height: `${virtualizer.getTotalSize()}px` }}
       >
-        {virtualizer.getVirtualItems().map((item) => (
+        {virtualizer.getVirtualItems().map((item) => {
+          const msg = messages[item.index];
+          const last = item.index === messages.length - 1;
+          const draft = editing?.id === msg.id ? editing.draft : undefined;
+          const later = draft === undefined ? [] : messages.slice(item.index + 1);
+          const again = last && !streaming && canTryAgain(msg);
+          return (
           <div
             key={item.key}
             data-index={item.index}
@@ -90,14 +129,25 @@ export function MessageList({
             style={{ transform: `translateY(${item.start}px)` }}
           >
             <MessageItem
-              msg={messages[item.index]}
+              msg={msg}
               onApply={onApply}
               renderStep={renderStep}
               // Only the last: a retry adds its reply at the end.
-              onRetry={item.index === messages.length - 1 ? onRetry : undefined}
+              onRetry={last ? onRetry : undefined}
+              last={last}
+              // No handler: no model is selected to send it to.
+              busy={draft !== undefined && (streaming || !onEdit)}
+              onStartEdit={onEdit && msg.role === "user" && !streaming ? startEdit : undefined}
+              onTryAgain={again ? onTryAgain : undefined}
+              draft={draft}
+              removesMore={later.length > 1 || later[0]?.role === "user"}
+              onDraft={setDraft}
+              onSendEdit={onEdit}
+              onCancelEdit={cancelEdit}
             />
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
@@ -117,6 +167,16 @@ interface MessageItemProps {
   onApply?: MessageListProps["onApply"];
   renderStep?: MessageListProps["renderStep"];
   onRetry?: RetryHandler;
+  last: boolean;
+  busy: boolean;
+  onStartEdit?: (id: string, text: string) => void;
+  onTryAgain?: MessageListProps["onTryAgain"];
+  /** Set while this message is being edited. */
+  draft?: string;
+  removesMore: boolean;
+  onDraft: (text: string) => void;
+  onSendEdit?: MessageListProps["onEdit"];
+  onCancelEdit: () => void;
 }
 
 /**
@@ -130,13 +190,33 @@ const MessageItem = memo(function MessageItem({
   onApply,
   renderStep,
   onRetry,
+  last,
+  busy,
+  onStartEdit,
+  onTryAgain,
+  draft,
+  removesMore,
+  onDraft,
+  onSendEdit,
+  onCancelEdit,
 }: MessageItemProps) {
   return (
         <div
-          className={`flex ${
-            msg.role === "user" ? "justify-end" : "justify-start"
+          className={`group/message flex flex-col ${
+            msg.role === "user" ? "items-end" : "items-start"
           }`}
         >
+          {draft !== undefined ? (
+          <MessageEditor
+            msg={msg}
+            draft={draft}
+            removesMore={removesMore}
+            busy={busy}
+            onDraft={onDraft}
+            onSend={() => onSendEdit?.(msg, draft)}
+            onCancel={onCancelEdit}
+          />
+          ) : (
           <div
             className={`min-w-0 max-w-[85%] break-words rounded-xl px-4 py-3 text-sm ${
               msg.role === "user"
@@ -229,6 +309,8 @@ const MessageItem = memo(function MessageItem({
               </>
             )}
           </div>
+          )}
+          <MessageActions msg={msg} always={last} onEdit={onStartEdit} onTryAgain={onTryAgain} />
         </div>
   );
 });

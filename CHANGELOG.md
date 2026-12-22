@@ -9,7 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Project instructions:** the Workspace can follow the open folder's `AGENTS.md`, or `CLAUDE.md` when there is none. It asks first (**Read it**, **Follow**, **Don't follow**), and asks again when a file you said yes to changes. A file with hidden characters is never followed.
+- **Your instructions:** write once in **Settings** how you want models to answer and work. It is added to every chat and task.
+- **Copy, Edit and Try again:** **Copy** on every message. In Chat, **Edit** a message of yours (it and everything after it are removed, then the new text is sent), or **Try again** on the last reply. Try again isn't offered on Hyper Mode replies.
+- **Export a chat:** the download button on a chat in the list saves it as a Markdown file.
+
 ### Fixed
+- **A failed save now shows:** "Couldn't save this message." appears above the message box. Before, it was never visible.
 - **No more wait for LM Studio and Jan:** their cards on the Models screen appeared about 1.5 seconds late when their servers were off. They are now looked for when the app starts, and the check itself takes about 0.3 seconds.
 
 ## [0.1.0-rc.19] - 2026-12-22

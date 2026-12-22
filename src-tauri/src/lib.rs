@@ -6,6 +6,7 @@ pub mod db;
 pub mod gateway;
 pub mod harness;
 pub mod history;
+pub mod instructions;
 pub mod local_apps;
 pub mod login_path;
 pub mod mcp;
@@ -69,6 +70,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::workspace::new_folder,
         commands::workspace::rename_entry,
         commands::workspace::delete_entry,
+        commands::workspace::project_instructions,
+        commands::workspace::follow_instructions,
         commands::chat::run_agent,
         commands::tools::answer_tool,
         commands::tools::allow_command,
@@ -90,6 +93,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::history::list_conversations,
         commands::history::create_conversation,
         commands::history::delete_conversation,
+        commands::history::delete_messages_from,
+        commands::history::export_chat,
         commands::attachments::watch_drops,
         commands::attachments::pick_attachments,
         commands::attachments::attach_bytes,
@@ -112,6 +117,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::settings::set_theme,
         commands::settings::set_keep_alive,
         commands::settings::set_check_updates,
+        commands::settings::set_custom_instructions,
         commands::mcp::list_mcp_servers,
         commands::mcp::add_mcp_server,
         commands::mcp::set_mcp_server_enabled,

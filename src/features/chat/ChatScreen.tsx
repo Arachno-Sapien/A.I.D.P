@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { PanelLeft } from "lucide-react";
@@ -10,7 +10,7 @@ import type { RetryHandler } from "./RetryWith";
 import { ModelPicker } from "./ModelPicker";
 import { Splitter } from "../workspace/Splitter";
 import { ToolStepView } from "../workspace/ToolStepView";
-import { useChatStore, type ToolStep } from "./store";
+import { useChatStore, type ToolStep, type UiMessage } from "./store";
 import { useModelsStore } from "../models/store";
 
 export const CHAT_MIN = 360;
@@ -218,7 +218,35 @@ export function ChatScreen({
 // Only the messages re-render on each streamed chunk.
 function ChatMessages() {
   const messages = useChatStore((s) => s.messages);
-  return <MessageList messages={messages} renderStep={renderStep} onRetry={retry} />;
+  const streaming = useChatStore((s) => s.streaming);
+  const hyper = useHyper(useChatStore);
+  // With no model the composer is disabled, so these are not offered either.
+  const hasModel = useModelsStore((s) => Boolean(s.selected));
+  // As the composer sends: to the model picked now, in Hyper Mode if it is on.
+  const edit = useCallback(
+    (message: UiMessage, text: string) => {
+      const { selected } = useModelsStore.getState();
+      if (!selected) return;
+      const extra = hyper ? { agent: true, hyper: true } : undefined;
+      void useChatStore.getState().edit(message.id, text, selected, extra);
+    },
+    [hyper],
+  );
+  return (
+    <MessageList
+      messages={messages}
+      streaming={streaming}
+      renderStep={renderStep}
+      onRetry={retry}
+      onEdit={hasModel ? edit : undefined}
+      onTryAgain={hasModel ? tryAgain : undefined}
+    />
+  );
+}
+
+function tryAgain(message: UiMessage) {
+  const { selected } = useModelsStore.getState();
+  if (selected) void useChatStore.getState().tryAgain(message.id, selected);
 }
 
 function retry(...[message, model]: Parameters<RetryHandler>) {

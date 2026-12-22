@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ConversationList } from "./ConversationList";
 import { commands } from "../../lib/bindings";
 import { useChatStore } from "./store";
@@ -13,6 +13,7 @@ vi.mock("../../lib/bindings", () => ({
     deleteConversation: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     loadMessages: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     appendMessage: vi.fn().mockResolvedValue({ status: "ok", data: 1 }),
+    exportChat: vi.fn().mockResolvedValue({ status: "ok", data: true }),
   },
 }));
 
@@ -44,6 +45,15 @@ describe("ConversationList", () => {
     expect(
       screen.getByRole("button", { name: /^React notes/ }).getAttribute("aria-current"),
     ).toBeNull();
+  });
+
+  it("a row's actions take no width until it is hovered or has the focus", () => {
+    render(<ConversationList />);
+    const actions = screen.getByRole("button", { name: "Export React notes" }).parentElement!;
+    // Still in the Tab order: narrowed, never removed.
+    expect(actions.className).toContain("w-0 overflow-hidden");
+    expect(actions.className).toContain("group-hover:w-auto");
+    expect(actions.className).toContain("group-focus-within:w-auto");
   });
 
   it("the Archived toggle says whether it is open", () => {
@@ -218,5 +228,40 @@ describe("ConversationList while a reply streams", () => {
     expect(newChat.disabled).toBe(true);
     const del = screen.getByRole("button", { name: "Delete React notes" }) as HTMLButtonElement;
     expect(del.disabled).toBe(true);
+  });
+
+  const exportIt = () =>
+    act(async () => fireEvent.click(screen.getByRole("button", { name: "Export React notes" })));
+
+  it("exports a chat's saved messages", async () => {
+    vi.mocked(commands.loadMessages).mockResolvedValueOnce({
+      status: "ok",
+      data: [
+        {
+          id: 5, role: "user", contentParts: JSON.stringify({ v: 1, text: "Why hooks?" }),
+          modelRef: null, modelName: null, status: "complete", errorKind: null,
+          tokensIn: null, tokensOut: null, createdAt: 1,
+        },
+      ],
+    });
+    render(<ConversationList />);
+    await exportIt();
+    expect(commands.loadMessages).toHaveBeenCalledWith(2);
+    expect(commands.exportChat).toHaveBeenCalledWith("React notes", "# React notes\n\n## You\n\nWhy hooks?\n");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says why an export failed, and nothing when the dialog is cancelled", async () => {
+    render(<ConversationList />);
+    vi.mocked(commands.exportChat).mockResolvedValueOnce({ status: "ok", data: false });
+    await exportIt();
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    vi.mocked(commands.exportChat).mockResolvedValueOnce({
+      status: "error",
+      error: { kind: "invalidInput", message: "Couldn't save the file: denied" },
+    });
+    await exportIt();
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't save the file: denied");
   });
 });

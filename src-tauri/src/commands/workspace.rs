@@ -1,4 +1,5 @@
 use crate::connections::{AppError, Services};
+use crate::instructions::{self, ProjectInstructions};
 use crate::commands::chat::{ChatState, ChatSurface};
 use crate::tools::servers::Servers;
 
@@ -221,4 +222,29 @@ pub async fn write_file(
     tauri::async_runtime::spawn_blocking(move || crate::workspace::files::write_file(&root, req))
         .await
         .map_err(io)?
+}
+
+/// The open folder's AGENTS.md or CLAUDE.md, and whether the user follows it.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_instructions(
+    state: State<'_, WorkspaceState>,
+    services: State<'_, Services>,
+) -> Result<Option<ProjectInstructions>, WorkspaceError> {
+    let root = state.root()?;
+    // Blocking file work, off this runtime worker.
+    tokio::task::block_in_place(|| instructions::project(&services, &root)).map_err(storage)
+}
+
+/// The user's yes or no to the text whose hash they were shown.
+#[tauri::command]
+#[specta::specta]
+pub async fn follow_instructions(
+    hash: String,
+    follow: bool,
+    state: State<'_, WorkspaceState>,
+    services: State<'_, Services>,
+) -> Result<(), WorkspaceError> {
+    let root = state.root()?;
+    tokio::task::block_in_place(|| instructions::follow(&services, &root, &hash, follow))
 }

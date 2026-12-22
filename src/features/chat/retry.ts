@@ -15,7 +15,7 @@ function cut(text: string, max: number): string {
 }
 
 /** One line for a step, with how it ended. */
-function stepLine(step: ToolStep): string | null {
+export function stepLine(step: ToolStep): string | null {
   const a = step.action;
   const what = (() => {
     switch (a.tool) {

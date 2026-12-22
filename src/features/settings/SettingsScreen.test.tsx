@@ -1,18 +1,19 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/bindings", () => ({
   commands: {
     getSettings: vi.fn().mockResolvedValue({
       status: "ok",
-      data: { theme: "dark", keepAlive: "ollamaDefault" },
+      data: { theme: "dark", keepAlive: "ollamaDefault", customInstructions: "" },
     }),
     setTheme: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setKeepAlive: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setDefaultModel: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setCheckUpdates: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    setCustomInstructions: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     listMcpServers: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     listCustomHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     listAllowedCommands: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
@@ -38,6 +39,7 @@ describe("SettingsScreen", () => {
       checkUpdatesAtStart: true,
       loaded: true,
       loadError: null,
+      customInstructions: "",
     });
     useUpdatesStore.setState({
       version: null,
@@ -77,6 +79,50 @@ describe("SettingsScreen", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  const box = () =>
+    screen.getByRole("textbox", { name: "Your instructions" }) as HTMLTextAreaElement;
+  const save = () => screen.queryByRole("button", { name: "Save" });
+  const type = (value: string) => fireEvent.change(box(), { target: { value } });
+
+  it("shows Save only when there is something to save, and saves it trimmed", async () => {
+    useSettingsStore.setState({ customInstructions: "Be brief." });
+    render(<SettingsScreen />);
+    expect(box().value).toBe("Be brief.");
+    expect(
+      screen.getByText(/Added to every chat and task\. Coding agents opened with Open in… don't get them\./),
+    ).toBeTruthy();
+    expect(save()).toBeNull();
+    type("Be brief.  ");
+    expect(save()).toBeNull();
+
+    type("  Be kind.  ");
+    await act(async () => fireEvent.click(save()!));
+    expect(commands.setCustomInstructions).toHaveBeenCalledWith("  Be kind.  ");
+    expect(box().value).toBe("Be kind.");
+    expect(save()).toBeNull();
+  });
+
+  it("keeps what was typed and says why when it can't be saved", async () => {
+    vi.mocked(commands.setCustomInstructions).mockResolvedValue({
+      status: "error",
+      error: { kind: "invalidInput", message: "Your instructions have hidden characters." },
+    });
+    render(<SettingsScreen />);
+    type("x");
+    await act(async () => fireEvent.click(save()!));
+    expect(screen.getByRole("alert").textContent).toBe("Your instructions have hidden characters.");
+    expect(box().value).toBe("x");
+    expect(save()).toBeTruthy();
+  });
+
+  it("counts the characters near the limit", () => {
+    render(<SettingsScreen />);
+    type("a".repeat(100));
+    expect(screen.queryByText(/of 4000 characters/)).toBeNull();
+    type("a".repeat(3900));
+    expect(screen.getByText("3900 of 4000 characters")).toBeTruthy();
   });
 
   it("changes the default model", async () => {
@@ -147,6 +193,7 @@ describe("SettingsScreen", () => {
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual([
       "Default model",
+      "Your instructions",
       "Theme",
       "Keep local models loaded",
       "Outside tools (MCP)",

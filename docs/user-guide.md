@@ -19,6 +19,8 @@ A guide to using **A.I.D.P** on your computer: connecting AI models, chatting wi
 | Use my own model in Claude Code, Codex or another coding agent | [Open a model in Claude Code, Codex or OpenCode](#open-a-model-in-claude-code-codex-or-opencode) |
 | Make a model think harder or faster | [Effort](#effort) |
 | Attach a picture, file or PDF | [Chat Screen](#chat-screen) |
+| Fix or redo a message, or save a chat as a file | [Chat Screen](#chat-screen) |
+| Make models follow my own or my project's rules | [Instructions](#instructions) |
 | Let the AI run my tests or check my web page | [Autonomous Agent Tools](#5-autonomous-agent-tools) |
 | Let the AI do a whole task by itself, installs included | [Hyper Mode](#hyper-mode) |
 | Ask the AI to add an MCP tool for me | [Hyper Mode](#hyper-mode) |
@@ -152,6 +154,10 @@ If one of these coding agents is installed on your computer, you can run it on a
 - **Sidebar history:** Click **New chat** to start a fresh thread. Use the filter box to search chats by title. Delete chats with the inline confirmation trash icon. Toggle the chat list using the sidebar icon or `Ctrl+B`, and resize it by dragging the border. Pin important chats to keep them at the top, or archive finished ones into a collapsible Archived section.
 - **Model tag:** Assistant replies display the specific model name used above the reply block.
 - **Markdown & Code:** Replies render formatted tables, lists, blockquotes, and syntax-highlighted code blocks with one-click **Copy**.
+- **Copy:** each message has **Copy** under it, in Chat and in the workspace. It copies the message's words, not its tool steps. On the last message the buttons stay visible; on the others they show when you point at the message or move to it with Tab.
+- **Edit:** **Edit** under a message of yours opens it in place. **Send** (or `Enter`) sends the new text with the same files to the model picked now, in Hyper Mode if it is on. `Shift+Enter` makes a new line; **Cancel** or `Esc` closes the box. **Sending removes that message and everything after it, for good.** Edit is in Chat only, and isn't offered while a reply is running or when no model is picked.
+- **Try again:** **Try again** under the last reply removes that reply and asks for it again, from the model picked now. It is in Chat only, on a reply that finished or that you stopped. It isn't there on Hyper Mode replies, because running a whole task again could repeat what it did. For a reply that failed, use **Retry with**.
+- **Export a chat:** point at a chat in the list and click the download button (**Save this chat as a Markdown file**). Your system's save dialog asks where to put it. The file has the messages, model names, the names of attached files and one line per tool step. It doesn't hold the files themselves or what the tools returned.
 - **Retry with another model:** when a reply fails (a limit reached, a key refused, a provider down), **Retry with:** appears under it. Pick a model and click **Retry**: it gets the same request, the chat so far and, for a task, a list of the steps already done and what was written, so it carries on instead of starting over. The failed reply stays above it, and the model picker switches to the new model. A task in Hyper Mode needs Hyper Mode on to carry on, and only models that can use tools can take over a task.
 - **Attachments:** Click the paperclip, drop files on the window, or paste a screenshot to attach up to 5 files to a message: images (PNG, JPEG, WebP, GIF, up to 3.75 MB), text or code files (up to 512 KB), and PDFs (up to 20 MB). A PDF is read as text, so a scanned PDF without text can't be attached. Models that can't see images (some local models, or a cloud model you set to **Reads images: No** on the Models screen) refuse images before anything is sent. Attachments also work in the workspace's side chat.
 
@@ -176,6 +182,26 @@ With no folder open, **Continue in &lt;folder&gt;** reopens the folder you used 
 - **AI Panel (Right):** Context-aware conversation with access to open file tabs and active selections.
 - **Terminal (Bottom):** Built-in native terminal (`powershell.exe` on Windows, `$SHELL` on Unix). Toggle open/closed using the terminal icon or `Ctrl+\`. A server the agent starts (for example `npm run dev`) gets its own read-only tab beside **Terminal**, with a green dot while it runs; × stops it. Servers also stop when you open another folder or quit A.I.D.P.
 - **Layout:** Show or hide the file tree with **Files** or `Ctrl+B`, and the AI panel with **AI** or `Ctrl+Alt+B`. Drag the thin line beside either panel to resize it (or focus the line with Tab and use the arrow keys); double-click the line to reset its width. When the window gets narrow, the panels shrink before the editor does. The AI panel opens by itself when a command waits for your approval. Panel sizes go back to their defaults when the app restarts.
+
+### Instructions
+
+You can tell models once how you want them to work, instead of repeating it in every message.
+
+**Your instructions (every chat and task).** In **Settings → Your instructions**, write how you want models to answer and work, for example *"Answer in simple English"*, and click **Save**. Up to 4,000 characters. Empty the box and save to remove them. Text with hidden characters is not saved.
+
+**Project instructions (the opened folder).** Many projects have an `AGENTS.md` file that tells AI tools how the project works. A.I.D.P looks for `AGENTS.md` at the top of the folder, or `CLAUDE.md` when there is none. Nothing in it is followed until you say yes.
+1. The AI panel asks above the message box. **Read it** opens the file. **Follow** or **Don't follow** is your answer, kept for that folder.
+2. After that, the **Follow AGENTS.md** (or **Follow CLAUDE.md**) tick box in the AI panel changes your answer.
+3. If a file you said yes to changes (a pull, another program or the agent itself), it isn't followed until you say yes to the new text.
+4. A file with hidden characters is never followed, and the panel says so.
+
+It counts for the workspace's chat and agent, never for the Chat screen. It can't skip an approval or widen what the AI may do.
+
+**Limits**
+- Only the file at the top of the folder counts. Files in subfolders and files it refers to are not read for you.
+- At most its first 32 KB is used. For a model with a small context it is cut shorter.
+- Coding agents opened with **Open in…** don't get either kind of instructions from A.I.D.P. They read their own files.
+- Small models don't always follow every rule.
 
 ### Context Chips & Token Budgeting
 - When a file or selection is active, context chips appear above the composer.
@@ -249,6 +275,7 @@ It stays on until you click it again or close the app (in Workspace, also until 
 
 Open the **Settings** tab in the top navigation:
 - **Default model:** Select the model that automatically loads when starting new chats or opening workspaces.
+- **Your instructions:** text added to every chat and task (see [Instructions](#instructions)).
 - **Theme:** Pick **System** (follows your OS light or dark mode), **Dark**, **Light**, **Glass** (frosted panels over a soft colour backdrop), **Soft** (raised and pressed shapes), **Cyber** (dark navy with cyan edges and monospace labels) or **Elegant** (ivory with serif headings). Each button shows the theme's colours. The code editor, code blocks in replies and the terminal match the theme's dark or light base.
 - **Keep local models loaded:** Configure how long Ollama models stay in memory after a reply (Ollama default 5 min, 5 min, 30 min, 1 hour, until Free memory, or unload after each reply).
 - **Updates:** Shows the version you run. The app checks GitHub for a new version once, 10 seconds after it starts; turn **Check for updates at start** off to stop that, and use **Check for updates** to check by hand. A new version shows a bar at the top with **Install and restart** and **Later**. Nothing installs until you click Install, and the app asks you to save your files first. Updates are signed, and the app refuses one whose signature doesn't match.

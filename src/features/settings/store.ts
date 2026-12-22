@@ -8,6 +8,7 @@ export interface SettingsStore {
   resolved: "dark" | "light";
   keepAlive: KeepAlive;
   checkUpdatesAtStart: boolean;
+  customInstructions: string;
   loaded: boolean;
   loadError: string | null;
 
@@ -15,6 +16,8 @@ export interface SettingsStore {
   setTheme(theme: Theme): Promise<void>;
   setKeepAlive(keepAlive: KeepAlive): Promise<void>;
   setCheckUpdates(enabled: boolean): Promise<void>;
+  /** Saves the user's instructions: null once saved, or why it couldn't. */
+  setCustomInstructions(text: string): Promise<string | null>;
 }
 
 export const useSettingsStore = create<SettingsStore>((set, get) => {
@@ -27,6 +30,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
     resolved: "dark",
     keepAlive: "ollamaDefault",
     checkUpdatesAtStart: true,
+    customInstructions: "",
     loaded: false,
     loadError: null,
 
@@ -39,6 +43,7 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
           resolved,
           keepAlive: res.data.keepAlive,
           checkUpdatesAtStart: res.data.checkUpdatesAtStart,
+          customInstructions: res.data.customInstructions,
           loaded: true,
           loadError: null,
         });
@@ -84,6 +89,13 @@ export const useSettingsStore = create<SettingsStore>((set, get) => {
           ? { checkUpdatesAtStart: prev, loadError: appErrorText(res.error) }
           : { loadError: null },
       );
+    },
+
+    setCustomInstructions: async (text: string) => {
+      const res = await commands.setCustomInstructions(text);
+      if (res.status === "error") return appErrorText(res.error);
+      set({ customInstructions: text.trim() });
+      return null;
     },
   };
 });

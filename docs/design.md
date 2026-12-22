@@ -161,7 +161,7 @@ Once a model can read files and run commands, a mistake costs more than a leaked
 2. **Files and processes go through Rust.** The UI uses workspace commands only. The Tauri fs and shell plugins stay off.
 3. **Edits are proposals.** AI changes appear as a diff and reach the disk only when the user accepts them, unless the user turns on **Review at end** for the task (decision 0028): then edits and new files are written as the agent works, the text from before is kept, and the user reviews every changed file with Keep or Undo when it finishes. **Hyper Mode** (decision 0036) writes them at once too, except in the home folder's settings folders; in Chat there is no review.
 4. **Every model command is shown, and approved unless the user says otherwise.** The user sees the exact command and working directory on a card. It waits for Run unless the user turned on **Run commands without asking** for that task, chose **Always allow** for that exact command in this folder (decision 0030) or in any folder (decision 0038), or turned on **Hyper Mode** (decision 0036), where only commands that look risky wait. Commands run inside the folder, with a timeout and a Stop button. A server the agent starts with `start_server` has no timeout: it runs in a terminal tab the user can see and stop, and ends when the folder closes or the app quits.
-5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval.
+5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval. The one exception is the text of the opened folder's `AGENTS.md` or `CLAUDE.md` that the user agreed to (decision 0046): it is followed as guidance for the work, and it still never skips an approval.
 6. **Secrets stay out of prompts.** Files that look like secrets (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.tfvars`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`) are skipped by `list_files`, `read_file`, and `search`; files containing a private key (a `-----BEGIN ... PRIVATE KEY-----` or `-----BEGIN ... PRIVATE KEY BLOCK-----` block, or a PuTTY key) are skipped by `read_file` and `search`. Neither is ever sent as context unless the user adds it by hand. Paths inside the `.git` folder are refused by every workspace command and tool, because its config can hold credentials and its hooks run code.
 7. **Warn without git.** If the folder isn't a git repository, warn before the first AI edit, because there is no easy undo.
 8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042, 0044 and 0045) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
@@ -215,7 +215,7 @@ Seven SQLite tables in one local file, read and written only by Rust. No table e
 | models | Models the user chose to show | id, connection\_id, model\_id, display\_name, context\_window, supports\_tools, supports\_vision (migration 6), num\_ctx, effort, effort\_support (migration 10), is\_default, hidden |
 | conversations | One row per chat | id, title, workspace\_path (null for plain chats), created\_at, updated\_at, pinned, archived |
 | messages | Every message in a chat | id, conversation\_id, role, content\_parts (JSON: text, chips, target, tool\_call and tool\_result), model\_name, model\_ref, status (complete / stopped / error), error\_kind, tokens\_in, tokens\_out, created\_at |
-| settings | App preferences | key, value (theme, default model, keep\_alive, recent workspaces) |
+| settings | App preferences | key, value (theme, default model, keep\_alive, recent workspaces, the user's instructions, the answer per folder for its `AGENTS.md`) |
 | mcp\_servers | Outside tool (MCP) servers (migration 7) | id, name, command, enabled |
 | message\_hex | Index of the hex runs (64+ characters) each message mentions, so checking whether an attachment is still used is a lookup, not a read of every message (migration 11). Filled when a message is saved, in the same transaction, and removed with it | message\_id, hex, long (run over 64 characters) |
 
@@ -236,12 +236,15 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 - Every command the model wants to run opens an approval prompt showing the command and folder, with Run and Deny.
 - A failed reply offers **Retry with: [model]**, here and in Chat (decision 0040).
 - A **Hyper Mode** switch (decision 0036), here and in Chat: after one confirmation the agent runs commands, installs software and writes files without asking, until it is turned off. Only risky steps still ask.
+- Project instructions (M6, decision 0046): the folder's `AGENTS.md`, or `CLAUDE.md`, is followed after the user says yes (**Read it**, **Follow**, **Don't follow**), and asked about again when a followed file changes. Then a **Follow AGENTS.md** tick box. Every message has **Copy**.
 
 **Chat**
 
 - Left sidebar: conversation list with search and new chat, grouped into Pinned, Recent, and collapsible Archived sections. Can be hidden (`PanelLeft` button in the model row, `Ctrl+B`) and resized by dragging the splitter between the list and the chat column; in a narrow window it shrinks (to 180 px) before the chat does (360 px).
 - Top: model picker, grouped into Cloud and Local, with a status dot per model. Unavailable models stay visible but greyed out, with the reason (key invalid, Ollama stopped, model not downloaded).
 - Messages with Markdown and code blocks (copy button on each). Long chats render only what is on screen.
+- Under messages (M6, decision 0047): **Copy**; **Edit** on the user's, which removes that message and everything after it and sends the new text; **Try again** on the last reply, never a Hyper Mode one.
+- **Export** on a chat in the list saves it as one Markdown file.
 - Composer with Send and Stop. A stopped or failed reply stays in the chat with its status.
 - Attachments (M6, decision 0019): the paperclip, dropping files on the window, or pasting adds images, text or code files and PDFs, up to 5 per message, as chips with a thumbnail or name and size. Rust reads and checks every file. A model known not to read images blocks Send with "This model can't read images". Sent messages keep their chips.
 
@@ -252,7 +255,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 - Local servers (M6, decisions 0034 and 0035): LM Studio, Bionic or Jan running and not yet added shows under **Running on this computer** with Add. One installed with its server off gets a **Stopped** card: Start for LM Studio, Open Jan for Jan.
 - Effort (M6, decision 0033): each model has an Effort select (Default, Low, Medium, High) on the Models screen, for local models too, and beside the model picker. It is turned off for a model that doesn't take it.
 
-**Settings:** theme (M6, decision 0020: System, Dark, Light, Glass, Soft, Cyber, Elegant, each a button with its three colours; the editor, diff, code blocks and terminal follow the theme's dark or light base), default model, keep\_alive, chat history location, export all chats. Updates (M6): the version, **Check for updates at start**, and **Check for updates**; a found update shows a bar under the header with **Install and restart** and **Later**. Outside tools (MCP) (M6, decisions 0025–0027): list, add, test, turn on/off and remove stdio MCP servers, plus a **Browser checks** preset. Coding agents (M6, decision 0044): the user's own for **Open in…**, a name and a command with `{model}`.
+**Settings:** Your instructions, added to every chat and task (M6, decision 0046), theme (M6, decision 0020: System, Dark, Light, Glass, Soft, Cyber, Elegant, each a button with its three colours; the editor, diff, code blocks and terminal follow the theme's dark or light base), default model, keep\_alive, chat history location. Chats are exported one at a time from the chat list (decision 0047); "export all chats" isn't built. Updates (M6): the version, **Check for updates at start**, and **Check for updates**; a found update shows a bar under the header with **Install and restart** and **Later**. Outside tools (MCP) (M6, decisions 0025–0027): list, add, test, turn on/off and remove stdio MCP servers, plus a **Browser checks** preset. Coding agents (M6, decision 0044): the user's own for **Open in…**, a name and a command with `{model}`.
 
 **Flow: add a cloud model**
 
@@ -511,7 +514,7 @@ The biggest risk is an agent-built Rust core you can't debug; the plan answers i
 - [x] App name: A.I.D.P (decision 0003), short for AI Integrated Development Platform (decision 0021). Repository: https://github.com/Arachno-Sapien/A.I.D.P
 - [x] v0.1 on Windows, macOS and Linux (decision 0016)
 - [x] Link to the Ollama installer, or download and run it from inside the app? Link to installer on ollama.com; the app starts it if stopped (decision 0013)
-- [ ] Chat export format: Markdown, JSON, or both?
+- [x] Chat export format: Markdown, one chat at a time (decision 0047)
 - [x] Open source from day one: yes, MIT OR Apache-2.0 (decision 0004)
 - [ ] After v0.1: allow "approve this command for the session" for repeat commands like the test runner?
 

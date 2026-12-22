@@ -4,6 +4,9 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
+- **2026-12-23 · Project instructions are the top file only.** No nested `AGENTS.md`, no `@` imports. An `AGENTS.md` that counts as no file (blank, not UTF-8, holds a private key, leads outside) lets `CLAUDE.md` be offered instead.
+- **2026-12-23 · Edit leaves attachment files behind for a while.** Files of messages removed by Edit stay until the next start or until a chat is deleted.
+- **2026-12-23 · Export's save dialog and file write have no automated test.** Check them by hand after changing `export_chat` in `commands/history.rs`.
 - **2026-12-22 · Windows takes 2 s to refuse a connection to a closed port on 127.0.0.1.** Plain Rust connects wait for it (Node doesn't, so don't measure with Node). A check for a server on this computer needs a short connect limit of its own: `LOCAL_CONNECT` in `connections.rs`.
 - **2026-12-22 · Windows: a program still starting survives closing its terminal.** It misses ConPTY's close message and hangs. `Terminal::ending_children` runs `taskkill /T` first, before the writer or master is dropped: dropping either ends the parent, and the children can't be found any more. A test must answer ConPTY's cursor question (`\x1b[1;1R`) or nothing starts at all, and must count processes: the leftover never runs its script.
 - **2026-12-22 · A terminal's last line may be lost (seen once).** `a_users_command_really_runs_with_quotes_and_and` once missed the output after `&&`; 300 further runs didn't repeat it. Suspect: `tools/pty.rs` closes ConPTY as soon as the program exits. If it fails again, look there first.

@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../lib/bindings", () => ({
   commands: {
     recentFolders: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
+    projectInstructions: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    followInstructions: vi.fn(),
     openFolder: vi.fn(),
     openRecent: vi.fn(),
     closeFolder: vi.fn(),

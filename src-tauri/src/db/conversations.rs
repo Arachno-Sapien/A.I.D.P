@@ -104,6 +104,22 @@ pub fn delete_conversation(conn: &Connection, id: u32) -> rusqlite::Result<bool>
     Ok(affected > 0)
 }
 
+/// Removes message `message_id` and the later ones of that chat; false, with nothing
+/// removed, when the chat has no such message. One statement, so it is all or nothing,
+/// and the `message_hex` rows go with their messages (ON DELETE CASCADE).
+pub fn delete_messages_from(
+    conn: &Connection,
+    conversation_id: u32,
+    message_id: u32,
+) -> rusqlite::Result<bool> {
+    let affected = conn.execute(
+        "DELETE FROM messages WHERE conversation_id = ?1 AND id >= ?2
+         AND EXISTS (SELECT 1 FROM messages WHERE id = ?2 AND conversation_id = ?1)",
+        params![conversation_id, message_id],
+    )?;
+    Ok(affected > 0)
+}
+
 /// Length of an attachment ID (SHA-256 in hex).
 const ID_LEN: usize = 64;
 

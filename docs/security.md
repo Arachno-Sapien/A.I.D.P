@@ -177,6 +177,13 @@ Milestone 5 introduces local model support via Ollama and persistent chat histor
 ### Chat History Storage
 - **Unencrypted SQLite database:** Conversations and messages are stored in `aidp.db` inside the user's OS application data directory (`%APPDATA%\com.aidp.desktop\aidp.db` on Windows).
 - **Sensitive data awareness:** Chat history stores user questions, attached files, and assistant replies unencrypted. While secret files are blocked from automated attachments, any file content or code explicitly sent by the user is persisted locally in `aidp.db`.
+- **Edit and Try again remove messages (decision 0047):** the messages are deleted from the database first, only in the chat they belong to. If that fails, nothing is removed.
+
+### Exporting a chat (decision 0047)
+- Rust opens the system's save dialog and writes the file. The UI never gets a path.
+- The file name comes from the chat's title, keeping only characters every system takes in a name.
+- The file holds the messages, model names, attached file names and one line per tool step. It doesn't hold attached files or tool output. A step line can show a command, a path, a search text or a short error message.
+- It is a plain, unencrypted file wherever you save it. Read it before you share it.
 
 ---
 
@@ -207,7 +214,7 @@ Milestone 5 introduces local model support via Ollama and persistent chat histor
 - **Stored by hash.** Files live in `<app data>/attachments/` under their SHA-256. Every command that takes an ID checks for 64 lowercase hex characters before building a path, so an ID can't climb out of that folder.
 - **PDFs are parsed in a child process.** The parser can panic or hang on a malformed file, and the release build aborts on panic. So the app runs its own executable as `aidp --pdf-text <pdf> <out> <bytes>`, with no window and nothing inherited, and kills it after 20 seconds. The child also caps its own heap at 1 GB (`CappedAlloc`, the app's global allocator, which only the child turns on): a decompression bomb, a small file that unpacks to gigabytes, makes an allocation fail and the child abort instead of filling the machine's memory. It works the same on every OS (macOS does not enforce `RLIMIT_AS`) and needs no new dependency. Only that child can die.
 - **Secret-looking files** picked by hand are allowed (rule 6 covers what the user adds by hand) and carry the warning "Looks like a secret file".
-- **No copy outlives its use.** A stored file no saved message mentions is removed when it is taken back out of a composer (`discard_attachment`, unless another composer holds it) or dropped where no chat takes it, an hour after its chat is deleted, and at the next start.
+- **No copy outlives its use.** A stored file no saved message mentions is removed when it is taken back out of a composer (`discard_attachment`, unless another composer holds it) or dropped where no chat takes it, an hour after its chat is deleted, and at the next start. A file left unused because **Edit** removed its message goes at the next start, or in the clean-up that runs when a chat is deleted.
 - **Thumbnails.** An attached image's thumbnail is a `data:` URL built from the bytes `read_attachment` returns, so the CSP allows `img-src 'self' data:`. Remote images stay blocked. Model replies can't use the allowance: react-markdown's URL check drops `data:` sources, which a test in `Markdown.test.tsx` pins.
 - Attachment contents are never logged.
 
@@ -233,3 +240,15 @@ Milestone 5 introduces local model support via Ollama and persistent chat histor
 - **What the app guarantees:** Only user-added enabled servers start; every `mcp__<server>__<tool>` invocation registers an approval gate in Rust before emitting the approval card; hidden/bidi Unicode characters in arguments are escaped (`\u{XXXX}`) on the card (`show_arguments`); JSON-RPC lines over 8 MB disconnect the server; tool outputs returned to the model are capped at 20,000 characters (`head`, within the model's context budget) and flagged as untrusted data; images in results are kept only when their bytes are PNG, JPEG, GIF or WebP of at most 5 MB (decision 0031), are not saved with the chat, and reach only models whose vision flag is yes; and server command lines or call arguments are never logged.
 - **What the app does not guarantee:** What a trusted server executable itself does once started, tool descriptions that try to steer the model, or third-party scripts inside pages loaded by a browser tool.
 - **Browser checks preset:** Uses pinned `@playwright/mcp@0.0.85` with `--isolated` (in-memory profile), `--image-responses allow` (screenshots on cards; sent only to models whose vision flag is yes, decision 0031), and `--allowed-origins "http://localhost:*;http://127.0.0.1:*"`. Per Playwright MCP's own documentation, origin flags are convenience scoping and do not act as a security boundary.
+
+---
+
+## 14. Instructions in the system prompt (M6, decision 0046)
+
+- **Consent first.** The opened folder's `AGENTS.md`, or `CLAUDE.md` when there is none, is added to the workspace's system prompt only after the user says yes to that text. This is the one exception to workspace rule 5 ("Tool output is data").
+- **Bound to the text.** The answer is kept per folder with the SHA-256 of the text. Rust reads the file and checks the hash each time it sends. A changed file isn't followed until the user says yes again, and the UI can only answer for a hash it was shown.
+- **Hidden characters.** A file with hidden characters is never followed. The check is the one for commands, except that emoji and joiners inside non-English text pass. The user's own instructions with hidden characters are not saved.
+- **What is read.** Only the top of the folder, at most 32 KiB, and no more characters than the model has context tokens. A link that leads out of the folder or to a secret file, and a file that holds a private key, count as no file.
+- **It can't widen anything.** Approvals, the folder limit, the secret filter and Hyper Mode's risky checks are in code and don't depend on the prompt. The prompt also tells the model the file can't change what it may do.
+- **Your instructions** (Settings, up to 4,000 characters) are added to every chat and task. Neither kind is stored with a chat, and coding agents opened with **Open in…** get neither from the app.
+- **What it doesn't stop:** a file you agreed to can still steer the model toward a bad step, such as a command you then approve, or one Hyper Mode doesn't see as risky. Read it before you say yes.

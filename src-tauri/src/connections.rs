@@ -272,7 +272,11 @@ pub struct AppSettings {
     pub theme: Theme,
     pub keep_alive: KeepAlive,
     pub check_updates_at_start: bool,
+    /// Added to every chat and task (decision 0046); empty means none.
+    pub custom_instructions: String,
 }
+
+pub(crate) const CUSTOM_INSTRUCTIONS_KEY: &str = "custom_instructions";
 
 #[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -829,11 +833,27 @@ impl Services {
             keep_alive: KeepAlive::from_str_opt(keep_alive_str.as_deref()),
             check_updates_at_start: self.setting("check_updates_at_start")?.as_deref()
                 != Some("false"),
+            custom_instructions: self.setting(CUSTOM_INSTRUCTIONS_KEY)?.unwrap_or_default(),
         })
     }
 
     pub fn set_check_updates(&self, enabled: bool) -> Result<(), AppError> {
         self.set_setting("check_updates_at_start", if enabled { "true" } else { "false" })
+    }
+
+    pub fn set_custom_instructions(&self, text: &str) -> Result<(), AppError> {
+        let text = text.trim();
+        let invalid = |message: String| Err(AppError::InvalidInput { message });
+        if text.chars().count() > crate::instructions::CUSTOM_LIMIT {
+            return invalid(format!(
+                "Keep your instructions under {} characters.",
+                crate::instructions::CUSTOM_LIMIT
+            ));
+        }
+        if crate::instructions::has_hidden(text) {
+            return invalid("Your instructions have hidden characters. Remove them and save again.".to_string());
+        }
+        self.set_setting(CUSTOM_INSTRUCTIONS_KEY, text)
     }
 
     pub fn set_theme(&self, theme: Theme) -> Result<(), AppError> {

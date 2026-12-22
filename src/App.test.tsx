@@ -10,6 +10,8 @@ vi.mock("./lib/bindings", () => ({
     stoppedLocalApps: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     chatModels: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     recentFolders: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
+    projectInstructions: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    followInstructions: vi.fn(),
     watchClose: vi.fn().mockResolvedValue(undefined),
     watchDrops: vi.fn().mockResolvedValue(undefined),
     discardAttachment: vi.fn().mockResolvedValue({ status: "ok", data: null }),
@@ -29,8 +31,14 @@ vi.mock("./lib/bindings", () => ({
     }),
     getSettings: vi.fn().mockResolvedValue({
       status: "ok",
-      data: { theme: "dark", keepAlive: "ollamaDefault", checkUpdatesAtStart: false },
+      data: {
+        theme: "dark",
+        keepAlive: "ollamaDefault",
+        checkUpdatesAtStart: false,
+        customInstructions: "",
+      },
     }),
+    setCustomInstructions: vi.fn(),
     appVersion: vi.fn().mockResolvedValue("0.1.0"),
     checkUpdate: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     listMcpServers: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
@@ -298,7 +306,7 @@ describe("App", () => {
     try {
       vi.mocked(commands.getSettings).mockResolvedValueOnce({
         status: "ok",
-        data: { theme: "dark", keepAlive: "ollamaDefault", checkUpdatesAtStart: on },
+        data: { theme: "dark", keepAlive: "ollamaDefault", checkUpdatesAtStart: on, customInstructions: "" },
       });
       vi.mocked(commands.checkUpdate).mockResolvedValue({ status: "ok", data: null });
       render(<App />);

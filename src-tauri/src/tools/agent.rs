@@ -34,6 +34,9 @@ pub struct AgentRun<'a> {
     pub provider: &'a dyn ModelProvider,
     pub model: String,
     pub messages: Vec<ChatMessage>,
+    /// The user's own and the project's instructions, added to the system prompt
+    /// (decision 0046); empty means none.
+    pub instructions: String,
     pub root: PathBuf,
     pub approvals: &'a Approvals,
     pub out: Channel<ChatEvent>,
@@ -261,13 +264,17 @@ pub async fn run_with_images(
     let mut holds = Vec::new();
 
     let outside = !offered.is_empty();
+    let mut system = if args.hyper.is_some() {
+        hyper_system(&display_path(&args.root))
+    } else {
+        agent_system_for(outside, args.review_at_end)
+    };
+    if !args.instructions.is_empty() {
+        system = format!("{system}\n\n{}", args.instructions);
+    }
     let mut full_messages = vec![ChatMessage {
         role: Role::System,
-        content: if args.hyper.is_some() {
-            hyper_system(&display_path(&args.root))
-        } else {
-            agent_system_for(outside, args.review_at_end)
-        },
+        content: system,
     }];
     full_messages.extend(args.messages);
     // The system message has no images, so the rest move down one.

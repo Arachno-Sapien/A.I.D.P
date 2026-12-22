@@ -17,6 +17,7 @@ import {
   type FileContext,
   type SelectionContext,
 } from "./context";
+import { FollowInstructions, ProjectInstructions } from "./ProjectInstructions";
 import { ReviewCard } from "./ReviewCard";
 import { useWorkspaceStore } from "./store";
 import { ToolStepView } from "./ToolStepView";
@@ -35,6 +36,7 @@ export function textBudget(contextTokens?: number | null): number {
 
 // Outside the component, so it is the same on every render (see MessageItem).
 function retryReply(...[message, model]: Parameters<RetryHandler>) {
+  void useWorkspaceStore.getState().loadInstructions();
   return useWorkspaceChatStore.getState().retry(message.id, model);
 }
 
@@ -140,6 +142,8 @@ export function AiPanel({ onApply }: AiPanelProps) {
 
   const handleSend = async (question: string) => {
     if (!selected) return;
+    // Rust reads the file as it sends; this shows whether it has changed.
+    void useWorkspaceStore.getState().loadInstructions();
 
     // Read the buffer now, not at the last render: the user may have typed since.
     let fileContext: FileContext | undefined;
@@ -303,6 +307,8 @@ export function AiPanel({ onApply }: AiPanelProps) {
               <span className="font-medium">Run commands without asking</span>
             </label>
           )}
+
+          <FollowInstructions />
 
           {confirmRunCommands && (
             <ConfirmDialog
@@ -468,6 +474,8 @@ export function AiPanel({ onApply }: AiPanelProps) {
       />
 
       {!streaming && <ReviewCard />}
+
+      <ProjectInstructions />
 
       {/* Composer */}
       <Composer

@@ -5,7 +5,7 @@ use aidp_lib::connections::{AppError, Services};
 use std::time::Duration;
 use aidp_lib::db;
 use aidp_lib::gateway::Role;
-use aidp_lib::history::{extract_title, NewMessage};
+use aidp_lib::history::{export_file_name, extract_title, NewMessage};
 use aidp_lib::secrets::{MemoryStore, SecretStore};
 use std::sync::Arc;
 
@@ -453,4 +453,56 @@ async fn pin_or_archive_a_missing_chat() {
 
     let err_arch = services.set_conversation_archived(999, true).unwrap_err();
     assert_eq!(err_arch, AppError::NotFound);
+}
+
+#[test]
+fn delete_messages_from_cuts_the_tail_of_one_chat() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let chat = services.create_conversation("one", None).unwrap();
+    let other = services.create_conversation("two", None).unwrap();
+    let kept = "a".repeat(64);
+    let gone = "b".repeat(64);
+    let add = |conv: u32, text: &str| {
+        services.append_message(conv, user_message(format!(r#"{{"id":"{text}"}}"#))).unwrap()
+    };
+    let first = add(chat.id, &kept);
+    let second = add(chat.id, &gone);
+    let theirs = add(other.id, "x");
+    add(chat.id, "y");
+
+    // Another chat's message, or none: nothing is removed.
+    for (conv, id) in [(chat.id, theirs), (chat.id, 9999), (other.id, first)] {
+        assert_eq!(services.delete_messages_from(conv, id), Err(AppError::NotFound));
+    }
+    assert_eq!(services.messages(chat.id).unwrap().len(), 3);
+
+    services.delete_messages_from(chat.id, second).unwrap();
+    let left: Vec<u32> = services.messages(chat.id).unwrap().iter().map(|m| m.id).collect();
+    assert_eq!(left, [first]);
+    assert_eq!(services.messages(other.id).unwrap().len(), 1);
+    // The removed messages' index rows went with them.
+    let used = services.attachments_in_use(&[kept.clone(), gone]).unwrap();
+    assert_eq!(used, std::collections::HashSet::from([kept]));
+}
+
+#[test]
+fn an_export_file_name_is_safe() {
+    let long = "é".repeat(100);
+    let short = format!("{}.md", "é".repeat(60));
+    for (title, name) in [
+        ("Fix the parser", "Fix the parser.md"),
+        (r#"a/b\c:d*e?f"g<h>i|j"#, "abcdefghij.md"),
+        ("..\\..\\evil", "evil.md"),
+        ("  .hidden. . ", "hidden.md"),
+        ("line\none\ttwo\u{202e}\u{200b}", "lineonetwo.md"),
+        ("CON", "chat.md"),
+        ("nul.txt", "chat.md"),
+        ("com1", "chat.md"),
+        ("console", "console.md"),
+        ("", "chat.md"),
+        ("???", "chat.md"),
+        (long.as_str(), short.as_str()),
+    ] {
+        assert_eq!(export_file_name(title), name, "{title:?}");
+    }
 }

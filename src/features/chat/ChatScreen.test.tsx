@@ -275,4 +275,29 @@ describe("ChatScreen history", () => {
     fireEvent.keyDown(splitter, { key: "Home" });
     expect(splitter.getAttribute("aria-valuenow")).toBe("180");
   });
+
+  it("offers Edit and Try again only with a model selected", () => {
+    useModelsStore.setState({ loaded: false, loadError: null, selected: null });
+    useChatStore.setState({
+      opened: true,
+      messages: [
+        { id: "u1", role: "user", text: "one", status: "complete" },
+        { id: "a1", role: "assistant", text: "first", status: "complete" },
+      ],
+    });
+    render(<ChatScreen />);
+    const button = (name: string) => screen.queryByRole("button", { name });
+    expect(button("Edit message")).toBeNull();
+    expect(button("Try again")).toBeNull();
+
+    act(() => useModelsStore.setState({ selected: { connectionId: 1, modelId: "m1" } }));
+    expect(button("Edit message")).not.toBeNull();
+    expect(button("Try again")).not.toBeNull();
+
+    // The model goes while the editor is open: its Send goes too.
+    fireEvent.click(button("Edit message")!);
+    act(() => useModelsStore.setState({ selected: null }));
+    const sends = screen.getAllByRole("button", { name: "Send" }) as HTMLButtonElement[];
+    expect(sends.every((b) => b.disabled)).toBe(true);
+  });
 });

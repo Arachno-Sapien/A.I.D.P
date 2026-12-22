@@ -64,6 +64,14 @@ describe("Composer attachments", () => {
     expect(store.getState().pending.map((a) => a.name)).toEqual([".env"]);
   });
 
+  it("says when a chat couldn't be saved or cut", () => {
+    store.setState({ saveError: "Couldn't remove the old messages, so nothing was changed." });
+    renderComposer();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Couldn't remove the old messages, so nothing was changed.",
+    );
+  });
+
   it("the message box has a name for screen readers", () => {
     renderComposer();
     expect(screen.getByRole("textbox", { name: "Message" })).toBeDefined();

@@ -28,3 +28,12 @@ pub fn set_check_updates(services: State<'_, Services>, enabled: bool) -> Result
     services.set_check_updates(enabled)
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn set_custom_instructions(
+    services: State<'_, Services>,
+    text: String,
+) -> Result<(), AppError> {
+    services.set_custom_instructions(&text)
+}
+

@@ -131,6 +131,7 @@ async fn outside_path_is_refused_and_never_sent() {
     let cancel = CancellationToken::new();
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -226,6 +227,7 @@ async fn denied_command_never_runs() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -317,6 +319,7 @@ async fn approved_command_runs() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -397,6 +400,7 @@ async fn run_commands_without_asking_skips_the_card() {
     let res = tokio::time::timeout(
         Duration::from_secs(30),
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -452,6 +456,7 @@ async fn timed_out_command_reports_its_real_limit() {
     let (channel, _events) = capture();
     let approvals = Approvals::new();
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -509,6 +514,7 @@ async fn allowed_command_skips_the_card() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -584,6 +590,7 @@ async fn allowed_command_asks_with_review_at_end() {
     let root_buf = temp_dir.path().to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage { role: Role::User, content: "Run it".into() }],
@@ -647,6 +654,7 @@ async fn start_server_returns_its_number() {
     let res = tokio::time::timeout(
         Duration::from_secs(30),
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage { role: Role::User, content: "Serve it".into() }],
@@ -714,6 +722,7 @@ async fn secret_file_is_never_sent() {
     let cancel = CancellationToken::new();
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -782,6 +791,7 @@ async fn instructions_in_files_never_skip_approval() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -865,6 +875,7 @@ async fn edit_waits_for_accept() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -949,6 +960,7 @@ async fn edit_waits_for_accept() {
     let root_buf2 = root.to_path_buf();
     let run_handle2 = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p2,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -1033,6 +1045,7 @@ async fn stop_while_waiting() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -1114,6 +1127,7 @@ async fn every_call_gets_one_result() {
     let cancel = CancellationToken::new();
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -1192,6 +1206,7 @@ async fn step_limit() {
     let cancel = CancellationToken::new();
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -1260,6 +1275,7 @@ async fn small_context_cuts_reads() {
     let cancel = CancellationToken::new();
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -1338,6 +1354,7 @@ async fn mcp_call_waits_for_approval_and_returns_text() {
 
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -1476,6 +1493,7 @@ async fn run_without_asking_server_skips_the_card() {
     let res = tokio::time::timeout(
         Duration::from_secs(30),
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -1556,6 +1574,7 @@ async fn declined_mcp_call_is_not_sent() {
 
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -1643,6 +1662,7 @@ async fn stop_during_mcp_call() {
 
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -1731,6 +1751,7 @@ async fn unknown_mcp_tool_is_never_put_to_the_user() {
 
     // The server runs, but offers no tool named "nope": no card asks about it.
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -1795,6 +1816,7 @@ async fn mcp_names_without_access_are_unknown() {
     let cancel = CancellationToken::new();
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -1868,6 +1890,7 @@ async fn start_failure_shows_and_run_continues() {
     };
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -1943,6 +1966,7 @@ async fn disabled_server_is_not_started() {
     let hub = Hub::new(mcp_dir.path().to_path_buf());
 
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -2008,6 +2032,7 @@ async fn mcp_result_is_cut() {
 
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -2098,6 +2123,7 @@ async fn review_at_end_writes_edits_without_asking() {
     let (channel, events) = capture();
     let approvals = Approvals::new();
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -2171,6 +2197,7 @@ async fn review_at_end_still_asks_for_commands() {
     let root_buf = root.to_path_buf();
     let run_handle = tokio::spawn(async move {
         run(AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -2235,6 +2262,7 @@ async fn screenshot_run(vision: bool) -> (Vec<ChatEvent>, Vec<serde_json::Value>
     let approvals = Approvals::new();
     let hub = Hub::new(mcp_dir.path().to_path_buf());
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -2362,6 +2390,7 @@ async fn steps_share_the_conversation() {
     let approvals = Approvals::new();
     let res = aidp_lib::tools::agent::run_with_images(
         AgentRun {
+            instructions: String::new(),
             provider: &p,
             model: "test-model".into(),
             messages: vec![ChatMessage {
@@ -2447,6 +2476,7 @@ async fn run_effort_probe(
     let (channel, _) = capture();
     let approvals = Approvals::new();
     let usage = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -2525,6 +2555,7 @@ async fn hyper_run_with(
     let (channel, events) = capture();
     let approvals = Approvals::new();
     let run = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -2873,6 +2904,7 @@ async fn settings_tools_exist_only_in_hyper_mode() {
     let (channel, events) = capture();
     let approvals = Approvals::new();
     let result = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage {
@@ -2999,6 +3031,7 @@ async fn outside_tools_start_only_when_the_model_asks() {
     let approvals = Approvals::new();
     let hub = Hub::new(mcp_dir.path().to_path_buf());
     let res = run(AgentRun {
+        instructions: String::new(),
         provider: &p,
         model: "test-model".into(),
         messages: vec![ChatMessage { role: Role::User, content: "reply with yes".into() }],

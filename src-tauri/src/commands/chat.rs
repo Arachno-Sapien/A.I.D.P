@@ -1,6 +1,7 @@
 use crate::attachments::{self, AttachmentStore, ChatInput};
 use crate::connections::{AppError, Services};
 use crate::gateway::ChatEvent;
+use crate::instructions;
 use crate::tools::approvals::Approvals;
 use crate::workspace::WorkspaceState;
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,17 @@ use tokio_util::sync::CancellationToken;
 pub enum ChatSurface {
     Chat,
     Workspace,
+}
+
+impl ChatSurface {
+    /// The folder whose instructions count: only the workspace has one, so Hyper
+    /// Mode in Chat never gets a folder's (decision 0046).
+    pub fn folder(self, workspace: &WorkspaceState) -> Option<std::path::PathBuf> {
+        match self {
+            Self::Workspace => workspace.root().ok(),
+            Self::Chat => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -50,6 +62,7 @@ pub async fn send_message(
     chat: State<'_, ChatState>,
     services: State<'_, Services>,
     store: State<'_, AttachmentStore>,
+    workspace: State<'_, WorkspaceState>,
     surface: ChatSurface,
     connection_id: u32,
     model_id: String,
@@ -60,9 +73,15 @@ pub async fn send_message(
     let cancel = chat.begin(surface);
     // Reads every attached file and encodes images: blocking work, moved off this
     // runtime worker. Tauri's runtime is multi-threaded, which block_in_place needs.
-    let (messages, images) = tokio::task::block_in_place(|| {
+    let (mut messages, mut images) = tokio::task::block_in_place(|| {
         attachments::prepare(&services, &store, connection_id, &model_id, messages)
     })?;
+    let folder = surface.folder(&workspace);
+    let context = services.context_tokens(connection_id, &model_id);
+    let extra = tokio::task::block_in_place(|| {
+        instructions::for_prompt(&services, folder.as_deref(), context)
+    });
+    instructions::add_to(&mut messages, &mut images, extra);
     let result = services
         .stream(connection_id, model_id.clone(), messages, images, on_event.clone(), cancel)
         .await;
@@ -147,6 +166,10 @@ pub async fn run_agent(
         None
     };
     let folder = crate::workspace::display_path(&root);
+    let instructions_root = surface.folder(&app.state::<WorkspaceState>());
+    let instructions = tokio::task::block_in_place(|| {
+        instructions::for_prompt(&services, instructions_root.as_deref(), context)
+    });
     // A storage error counts as not allowed: the command then asks.
     let command_allowed =
         |command: &str| services.is_command_allowed(&folder, command).unwrap_or(false);
@@ -155,6 +178,7 @@ pub async fn run_agent(
         provider: provider.as_ref(),
         model: model_id.clone(),
         messages,
+        instructions,
         root,
         approvals: &approvals,
         out: on_event.clone(),

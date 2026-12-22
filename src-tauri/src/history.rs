@@ -1,6 +1,8 @@
 use crate::connections::{now_secs, AppError, Services};
 use crate::db;
 use crate::gateway::Role;
+use crate::tools::run::is_hidden;
+use crate::workspace::paths::is_windows_device;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -54,6 +56,24 @@ pub fn extract_title(first_text: &str) -> String {
         }
     }
     "New chat".to_string()
+}
+
+/// A file name for a chat's export. The title is the user's or a model's words, so
+/// only what every system takes in a name is kept.
+pub fn export_file_name(title: &str) -> String {
+    let kept: String = title
+        .chars()
+        .filter(|&c| !r#"/\:*?"<>|"#.contains(c) && !c.is_control() && !is_hidden(c))
+        .collect();
+    let edge = |c: char| c == '.' || c.is_whitespace();
+    // 60 characters is at most 240 bytes, within every system's limit for a name.
+    let short: String = kept.trim_start_matches(edge).chars().take(60).collect();
+    let name = short.trim_end_matches(edge);
+    if name.is_empty() || is_windows_device(name) {
+        "chat.md".to_string()
+    } else {
+        format!("{name}.md")
+    }
 }
 
 impl Services {
@@ -139,6 +159,21 @@ impl Services {
         })?;
         let deleted = db::conversations::delete_conversation(&conn, id)?;
         if !deleted {
+            return Err(AppError::NotFound);
+        }
+        Ok(())
+    }
+
+    /// Removes a message and the ones after it, only from its own chat.
+    pub fn delete_messages_from(
+        &self,
+        conversation_id: u32,
+        message_id: u32,
+    ) -> Result<(), AppError> {
+        let conn = self.db.lock().map_err(|_| AppError::Storage {
+            message: "database lock poisoned".to_string(),
+        })?;
+        if !db::conversations::delete_messages_from(&conn, conversation_id, message_id)? {
             return Err(AppError::NotFound);
         }
         Ok(())

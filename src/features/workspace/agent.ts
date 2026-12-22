@@ -1,5 +1,5 @@
 import type { ChatHooks, ToolStep } from "../chat/store";
-import { useWorkspaceStore } from "./store";
+import { noteInstructionsWrite, useWorkspaceStore } from "./store";
 
 export const agentHooks: ChatHooks = {
   onToolCall: (step: ToolStep) => {
@@ -47,6 +47,7 @@ export const agentHooks: ChatHooks = {
         step.action.tool === "editFile" ||
         step.action.tool === "createFile"
       ) {
+        noteInstructionsWrite(step.action.path);
         void store.reloadIfClean(step.action.path);
         void store.refreshTree();
       }

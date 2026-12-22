@@ -19,7 +19,7 @@ pub fn in_git_dir(rel: &str) -> bool {
 }
 
 /// Windows reserves these names with any extension ("con.txt" too).
-fn is_windows_device(name: &str) -> bool {
+pub(crate) fn is_windows_device(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or(name).trim_end().to_ascii_lowercase();
     matches!(stem.as_str(), "con" | "prn" | "aux" | "nul" | "conin$" | "conout$")
         || matches!(

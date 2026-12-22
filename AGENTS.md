@@ -220,7 +220,7 @@ On Linux, the keyring needs a Secret Service (GNOME Keyring or KWallet). If none
 2. **Files and processes go through Rust.** The UI uses workspace commands only. The Tauri fs and shell plugins stay off.
 3. **Edits are proposals.** AI changes appear as a diff and reach the disk only when the user accepts them, unless the user turns on **Review at end** for the task (decision 0028): then edits and new files are written as the agent works, the text from before is kept, and the user reviews every changed file with Keep or Undo when it finishes. **Hyper Mode** (decision 0036) writes them at once too, except in the home folder's settings folders; in Chat there is no review.
 4. **Every model command is shown, and approved unless the user says otherwise.** The user sees the exact command and working directory on a card. It waits for Run unless the user turned on **Run commands without asking** for that task, chose **Always allow** for that exact command in this folder (decision 0030) or in any folder (decision 0038), or turned on **Hyper Mode** (decision 0036), where only commands that look risky wait. Commands run inside the folder, with a timeout and a Stop button. A server the agent starts with `start_server` has no timeout: it runs in a terminal tab the user can see and stop, and ends when the folder closes or the app quits.
-5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval.
+5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval. The one exception is the text of the opened folder's `AGENTS.md` or `CLAUDE.md` that the user agreed to (decision 0046): it is followed as guidance for the work, and it still never skips an approval.
 6. **Secrets stay out of prompts.** Files that look like secrets (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.tfvars`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`) are skipped by `list_files`, `read_file`, and `search`; files containing a private key (a `-----BEGIN ... PRIVATE KEY-----` or `-----BEGIN ... PRIVATE KEY BLOCK-----` block, or a PuTTY key) are skipped by `read_file` and `search`. Neither is ever sent as context unless the user adds it by hand. Paths inside the `.git` folder are refused by every workspace command and tool, because its config can hold credentials and its hooks run code.
 7. **Warn without git.** If the folder isn't a git repository, warn before the first AI edit, because there is no easy undo.
 8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042, 0044 and 0045) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
@@ -411,6 +411,6 @@ Test machines: dev laptop (RTX 3050 Ti 4 GB VRAM, 24 GB RAM) and one 8 GB RAM ma
 
 ## 14. Open questions (ask the human; don't decide silently)
 
-- Chat export format: Markdown, JSON, or both?
+None now.
 
 When one is answered, write a decision record and remove it from this list.

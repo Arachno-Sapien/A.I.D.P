@@ -25,6 +25,7 @@ export function Composer({
   const [input, setInput] = useState("");
   const pending = store((s) => s.pending);
   const notice = store((s) => s.attachNotice);
+  const saveError = store((s) => s.saveError);
   const { pickAttachments, pasteFiles, removeAttachment } = store.getState();
 
   // A model known not to see can't take an image: say so before Send, not after.
@@ -75,6 +76,11 @@ export function Composer({
             className="mb-2 whitespace-pre-line text-xs text-amber-300"
           >
             {shownNotice}
+          </div>
+        )}
+        {saveError && (
+          <div role="alert" className="mb-2 text-xs text-red-400">
+            {saveError}
           </div>
         )}
         <div className="app-inset flex flex-col bg-neutral-900 border border-neutral-800 rounded-xl p-2 focus-within:border-neutral-700 transition-colors">

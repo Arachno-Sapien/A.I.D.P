@@ -4,12 +4,14 @@ import {
   Archive,
   ArchiveRestore,
   ChevronRight,
+  Download,
   Pin,
   PinOff,
   SquarePen,
   Trash2,
 } from "lucide-react";
 import { useChatStore } from "./store";
+import { exportChat } from "./exportChat";
 import type { Conversation } from "../../lib/bindings";
 
 export const LIST_WIDTH = 240;
@@ -31,6 +33,7 @@ export function ConversationList({ width = LIST_WIDTH }: { width?: number } = {}
   const [filter, setFilter] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const filtered = conversations.filter((c) =>
     c.title.toLowerCase().includes(filter.toLowerCase()),
@@ -113,7 +116,8 @@ export function ConversationList({ width = LIST_WIDTH }: { width?: number } = {}
           </span>
         </button>
 
-        <div className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-0.5 shrink-0">
+        {/* No width until the row is hovered or focused, so the title has the row. */}
+        <div className="w-0 overflow-hidden opacity-0 group-hover:w-auto group-hover:overflow-visible group-hover:opacity-100 group-focus-within:w-auto group-focus-within:overflow-visible group-focus-within:opacity-100 flex items-center gap-0.5 shrink-0">
           {!c.archived && (
             <button
               type="button"
@@ -159,6 +163,20 @@ export function ConversationList({ width = LIST_WIDTH }: { width?: number } = {}
             ) : (
               <Archive size={14} aria-hidden="true" />
             )}
+          </button>
+
+          <button
+            type="button"
+            aria-label={`Export ${c.title}`}
+            title="Save this chat as a Markdown file"
+            onClick={(e) => {
+              e.stopPropagation();
+              setExportError(null);
+              void exportChat(c).then(setExportError);
+            }}
+            className="p-1 hover:text-neutral-200 text-neutral-500 transition-opacity cursor-pointer rounded focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
+          >
+            <Download size={14} aria-hidden="true" />
           </button>
 
           <button
@@ -209,6 +227,12 @@ export function ConversationList({ width = LIST_WIDTH }: { width?: number } = {}
           className="app-inset w-full px-2.5 py-1 bg-neutral-900 border border-neutral-800 rounded-md text-neutral-100 placeholder-neutral-500 text-xs focus:outline-none focus:border-neutral-700 focus-visible:ring-1 focus-visible:ring-neutral-400"
         />
       </div>
+
+      {exportError && (
+        <p role="alert" className="px-3 py-2 text-xs text-red-400 break-words">
+          {exportError}
+        </p>
+      )}
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
         {filtered.length === 0 ? (

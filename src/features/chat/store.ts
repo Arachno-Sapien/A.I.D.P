@@ -116,6 +116,8 @@ export interface ReplyRequest {
 
 export interface UiMessage {
   id: string;
+  /** Its row in the database, once saved. */
+  savedId?: number;
   role: "user" | "assistant";
   text: string;
   content?: string;
@@ -133,6 +135,14 @@ export interface UiMessage {
   /** The reply of a Hyper Mode run. */
   hyper?: boolean;
   request?: ReplyRequest;
+}
+
+/**
+ * Whether a reply can be asked for again. Never an agent's (it has `parts`, saved
+ * ones too): running its task again could repeat what it did (decision 0047).
+ */
+export function canTryAgain(m: UiMessage): boolean {
+  return m.role === "assistant" && (m.status === "complete" || m.status === "stopped") && !m.parts;
 }
 
 export interface ChatHooks {
@@ -178,6 +188,18 @@ export interface ChatStore {
    * and wrote. A message says why it can't, or `null`.
    */
   retry(id: string, model: { connectionId: number; modelId: string }): Promise<string | null>;
+  /**
+   * Sends `text` in place of message `id`: it and everything after it are removed
+   * first. It keeps the message's own files.
+   */
+  edit(
+    id: string,
+    text: string,
+    model: { connectionId: number; modelId: string },
+    extra?: SendExtra,
+  ): Promise<void>;
+  /** Removes the last reply and asks for it again with `model`. */
+  tryAgain(id: string, model: { connectionId: number; modelId: string }): Promise<void>;
   stop(): Promise<void>;
   applyEvent(id: string, ev: ChatEvent, convId?: number | null): void;
   answer(id: number, approve: boolean): Promise<boolean>;
@@ -191,6 +213,8 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
   // True from Send until the reply starts streaming: a second Send in between
   // (Enter twice, with only attachments to send) would post the message twice.
   let sending = false;
+  /** Replies still being saved: a cut waits for them, or one would come back after it. */
+  const saving = new Set<Promise<unknown>>();
 
   /** The messages a request takes along: finished ones, with their files. */
   const historyOf = (messages: UiMessage[], system?: string) => {
@@ -242,6 +266,223 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
         streaming: false,
       }));
     }
+  };
+
+  const knownModel = (model: { connectionId: number; modelId: string }) =>
+    useModelsStore
+      .getState()
+      .chatModels.find(
+        (m) => m.connectionId === model.connectionId && m.modelId === model.modelId,
+      );
+
+  // Rust refuses this too; stopping here keeps the message and its files.
+  const cannotRead = (
+    model: { connectionId: number; modelId: string },
+    files: MessageAttachment[],
+  ) => knownModel(model)?.supportsVision === false && files.some((a) => a.kind === "image");
+
+  /** Puts a new message and its reply on screen, saves the message and runs the reply. */
+  const post = async (
+    trimmed: string,
+    files: MessageAttachment[],
+    model: { connectionId: number; modelId: string },
+    extra?: SendExtra,
+  ) => {
+    const { setState: set, getState: get } = store;
+    const known = knownModel(model);
+    const isAgent = Boolean(extra?.agent);
+    const modelRef = `${model.connectionId}:${model.modelId}`;
+    const modelName = known?.displayName || known?.modelId || model.modelId;
+    const assistantId = crypto.randomUUID();
+    const history: ChatInput_Deserialize[] = [];
+    let activeConvId = get().conversationId;
+
+    const userMessage: UiMessage = {
+      id: crypto.randomUUID(),
+      role: "user",
+      text: trimmed,
+      content: extra?.content,
+      chips: extra?.chips,
+      attachments: files.length > 0 ? files : undefined,
+      status: "complete",
+    };
+    const assistantPlaceholder: UiMessage = {
+      id: assistantId,
+      role: "assistant",
+      text: "",
+      target: extra?.target,
+      parts: isAgent ? [] : undefined,
+      status: "streaming",
+      modelRef,
+      modelName,
+      ...(extra?.hyper ? { hyper: true } : {}),
+      request: {
+        ...(isAgent ? { agent: true } : {}),
+        ...(extra?.hyper ? { hyper: true } : {}),
+        ...(extra?.reviewAtEnd ? { reviewAtEnd: true } : {}),
+        ...(extra?.system && !isAgent ? { system: extra.system } : {}),
+      },
+    };
+
+    // History and the lock come before the first await: while the message is
+    // saved the user can't switch chats, and the history can't pick up another
+    // chat's messages.
+    history.push(...historyOf(get().messages, isAgent ? undefined : extra?.system));
+    history.push({
+      role: "user",
+      content: extra?.content ?? trimmed,
+      ...attachmentRefs(files),
+    });
+    set({ streaming: true, attachNotice: null, saveError: null });
+
+    sending = true;
+    try {
+      if (activeConvId === null) {
+        const createRes = await commands.createConversation(
+          trimmed || files[0].name,
+          get().place,
+        );
+        if (createRes.status === "ok") {
+          activeConvId = createRes.data.id;
+          set((state) => ({
+            // Still on the new chat, unless another was opened meanwhile.
+            conversationId:
+              state.conversationId === null ? activeConvId : state.conversationId,
+            conversations: [createRes.data, ...state.conversations],
+          }));
+        } else {
+          set({ saveError: "Couldn't save this message." });
+        }
+      }
+
+      if (activeConvId !== null) {
+        const appendRes = await commands.appendMessage(activeConvId, {
+          role: "user",
+          contentParts: toStored(userMessage),
+          modelRef: null,
+          modelName: null,
+          status: "complete",
+          errorKind: null,
+          tokensIn: null,
+          tokensOut: null,
+        });
+        if (appendRes.status === "error") {
+          set({ saveError: "Couldn't save this message." });
+        } else {
+          userMessage.savedId = appendRes.data;
+        }
+      }
+
+      inFlightReplies.set(assistantId, {
+        message: assistantPlaceholder,
+        convId: activeConvId,
+      });
+
+      set((state) => ({
+        conversations: state.conversations.map((c) =>
+          c.id === activeConvId ? { ...c, archived: false } : c,
+        ),
+        // The reply is still saved to its own chat if another is open now.
+        messages:
+          state.conversationId === activeConvId
+            ? [...state.messages, userMessage, assistantPlaceholder]
+            : state.messages,
+      }));
+    } catch (e) {
+      set({ streaming: inFlightReplies.size > 0 });
+      throw e;
+    } finally {
+      sending = false;
+    }
+
+    await run(
+      assistantId,
+      history,
+      model,
+      {
+        agent: isAgent,
+        hyper: extra?.hyper ?? false,
+        reviewAtEnd: extra?.reviewAtEnd ?? false,
+        runCommands: extra?.runCommands ?? false,
+      },
+      activeConvId,
+    );
+  };
+
+  /**
+   * Removes message `id` and what follows it, from the database first. False, with
+   * nothing removed, when that fails or another chat was opened meanwhile. Sends
+   * are held off from the start, so a second click can't cut twice; on true the
+   * caller puts its reply on screen at once.
+   */
+  const cut = async (id: string): Promise<boolean> => {
+    const { setState: set, getState: get } = store;
+    const convId = get().conversationId;
+    let done = false;
+    sending = true;
+    set({ streaming: true, saveError: null });
+    try {
+      await Promise.allSettled(saving);
+      if (get().conversationId !== convId) return false;
+      // Read after the wait: saved replies have their ids now.
+      const messages = get().messages;
+      const at = messages.findIndex((m) => m.id === id);
+      if (at < 0) return false;
+      const from = messages.slice(at).find((m) => m.savedId !== undefined)?.savedId;
+      if (convId !== null && from !== undefined) {
+        const res = await commands.deleteMessagesFrom(convId, from);
+        if (res.status === "error") {
+          set({ saveError: "Couldn't remove the old messages, so nothing was changed." });
+          return false;
+        }
+        if (get().conversationId !== convId) return false;
+      }
+      set({ messages: get().messages.slice(0, at) });
+      done = true;
+      return true;
+    } finally {
+      sending = false;
+      if (!done) set({ streaming: inFlightReplies.size > 0 });
+    }
+  };
+
+  /** Puts a new reply under the messages on screen and runs it, as `request` says. */
+  const askAgain = async (
+    history: ChatInput_Deserialize[],
+    model: { connectionId: number; modelId: string },
+    request: ReplyRequest,
+    target?: ApplyTarget,
+  ) => {
+    const { setState: set, getState: get } = store;
+    const known = knownModel(model);
+    const placeholder: UiMessage = {
+      id: crypto.randomUUID(),
+      role: "assistant",
+      text: "",
+      target,
+      parts: request.agent ? [] : undefined,
+      status: "streaming",
+      modelRef: `${model.connectionId}:${model.modelId}`,
+      modelName: known?.displayName || known?.modelId || model.modelId,
+      ...(request.hyper ? { hyper: true } : {}),
+      request,
+    };
+    const convId = get().conversationId;
+    inFlightReplies.set(placeholder.id, { message: placeholder, convId });
+    set((state) => ({ messages: [...state.messages, placeholder], streaming: true }));
+    await run(
+      placeholder.id,
+      history,
+      model,
+      {
+        agent: Boolean(request.agent),
+        hyper: Boolean(request.hyper),
+        reviewAtEnd: Boolean(request.reviewAtEnd),
+        // Asked for one task, so asking again asks for its commands again.
+        runCommands: false,
+      },
+      convId,
+    );
   };
 
   const store = create<ChatStore>((set, get) => ({
@@ -410,140 +651,47 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
       if ((!trimmed && pending.length === 0) || get().streaming || sending) {
         return;
       }
-
-      const knownModel = useModelsStore
-        .getState()
-        .chatModels.find(
-          (m) =>
-            m.connectionId === model.connectionId &&
-            m.modelId === model.modelId,
-        );
-      // Rust refuses this too; stopping here keeps the message and its files.
-      if (knownModel?.supportsVision === false && pending.some((a) => a.kind === "image")) {
+      if (cannotRead(model, pending)) {
         set({ attachNotice: NO_VISION });
         return;
       }
-
-      const isAgent = Boolean(extra?.agent);
-      const modelRef = `${model.connectionId}:${model.modelId}`;
-      const modelName =
-        knownModel?.displayName || knownModel?.modelId || model.modelId;
-      const assistantId = crypto.randomUUID();
-      const history: ChatInput_Deserialize[] = [];
-      let activeConvId = get().conversationId;
-
-      const userMessage: UiMessage = {
-        id: crypto.randomUUID(),
-        role: "user",
-        text: trimmed,
-        content: extra?.content,
-        chips: extra?.chips,
-        attachments: pending.length > 0 ? pending : undefined,
-        status: "complete",
-      };
-      const assistantPlaceholder: UiMessage = {
-        id: assistantId,
-        role: "assistant",
-        text: "",
-        target: extra?.target,
-        parts: isAgent ? [] : undefined,
-        status: "streaming",
-        modelRef,
-        modelName,
-        ...(extra?.hyper ? { hyper: true } : {}),
-        request: {
-          ...(isAgent ? { agent: true } : {}),
-          ...(extra?.hyper ? { hyper: true } : {}),
-          ...(extra?.reviewAtEnd ? { reviewAtEnd: true } : {}),
-          ...(extra?.system && !isAgent ? { system: extra.system } : {}),
-        },
-      };
-
-      // History and the lock come before the first await: while the message is
-      // saved the user can't switch chats, and the history can't pick up another
-      // chat's messages. Only the files this message takes leave the composer.
-      history.push(...historyOf(get().messages, isAgent ? undefined : extra?.system));
-      history.push({
-        role: "user",
-        content: extra?.content ?? trimmed,
-        ...attachmentRefs(pending),
-      });
+      // Only the files this message takes leave the composer.
       set((state) => ({
-        streaming: true,
         pending: state.pending.filter((p) => !pending.some((q) => q.id === p.id)),
-        attachNotice: null,
       }));
+      await post(trimmed, pending, model, extra);
+    },
 
-      sending = true;
-      try {
-        if (activeConvId === null) {
-          const createRes = await commands.createConversation(
-            trimmed || pending[0].name,
-            get().place,
-          );
-          if (createRes.status === "ok") {
-            activeConvId = createRes.data.id;
-            set((state) => ({
-              // Still on the new chat, unless another was opened meanwhile.
-              conversationId:
-                state.conversationId === null ? activeConvId : state.conversationId,
-              conversations: [createRes.data, ...state.conversations],
-            }));
-          } else {
-            set({ saveError: "Couldn't save this message." });
-          }
-        }
-
-        if (activeConvId !== null) {
-          const appendRes = await commands.appendMessage(activeConvId, {
-            role: "user",
-            contentParts: toStored(userMessage),
-            modelRef: null,
-            modelName: null,
-            status: "complete",
-            errorKind: null,
-            tokensIn: null,
-            tokensOut: null,
-          });
-          if (appendRes.status === "error") {
-            set({ saveError: "Couldn't save this message." });
-          }
-        }
-
-        inFlightReplies.set(assistantId, {
-          message: assistantPlaceholder,
-          convId: activeConvId,
-        });
-
-        set((state) => ({
-          conversations: state.conversations.map((c) =>
-            c.id === activeConvId ? { ...c, archived: false } : c,
-          ),
-          // The reply is still saved to its own chat if another is open now.
-          messages:
-            state.conversationId === activeConvId
-              ? [...state.messages, userMessage, assistantPlaceholder]
-              : state.messages,
-        }));
-      } catch (e) {
-        set({ streaming: inFlightReplies.size > 0 });
-        throw e;
-      } finally {
-        sending = false;
+    edit: async (id, text, model, extra) => {
+      const message = get().messages.find((m) => m.id === id);
+      const trimmed = text.trim();
+      const files = message?.attachments ?? [];
+      if (message?.role !== "user" || (!trimmed && files.length === 0)) return;
+      if (get().streaming || sending) return;
+      if (cannotRead(model, files)) {
+        set({ attachNotice: NO_VISION });
+        return;
       }
+      if (await cut(id)) await post(trimmed, files, model, extra);
+    },
 
-      await run(
-        assistantId,
-        history,
-        model,
-        {
-          agent: isAgent,
-          hyper: extra?.hyper ?? false,
-          reviewAtEnd: extra?.reviewAtEnd ?? false,
-          runCommands: extra?.runCommands ?? false,
-        },
-        activeConvId,
-      );
+    tryAgain: async (id, model) => {
+      const messages = get().messages;
+      const reply = messages[messages.length - 1];
+      if (reply?.id !== id || !canTryAgain(reply)) return;
+      if (get().streaming || sending) return;
+      let askedAt = messages.length - 2;
+      while (askedAt >= 0 && messages[askedAt].role !== "user") askedAt -= 1;
+      const asked = messages[askedAt];
+      if (!asked) return;
+      if (cannotRead(model, asked.attachments ?? [])) {
+        set({ attachNotice: NO_VISION });
+        return;
+      }
+      const request = reply.request ?? {};
+      const history = historyOf(messages.slice(0, askedAt), request.system);
+      history.push({ role: "user", content: asked.content ?? asked.text, ...attachmentRefs(asked.attachments) });
+      if (await cut(id)) await askAgain(history, model, request, reply.target);
     },
 
     retry: async (id, model) => {
@@ -561,9 +709,7 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
         return "Turn Hyper Mode back on to carry on this task.";
       }
 
-      const known = useModelsStore
-        .getState()
-        .chatModels.find((m) => m.connectionId === model.connectionId && m.modelId === model.modelId);
+      const known = knownModel(model);
       if (request.agent && known?.supportsTools === false) {
         return "That model can't use tools, so it can't carry on this task.";
       }
@@ -578,37 +724,9 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
       if (summary) {
         history.push({ role: "assistant", content: summary }, { role: "user", content: CARRY_ON });
       }
-
-      const placeholder: UiMessage = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        text: "",
-        target: failed.target,
-        parts: request.agent ? [] : undefined,
-        status: "streaming",
-        modelRef: `${model.connectionId}:${model.modelId}`,
-        modelName: known?.displayName || known?.modelId || model.modelId,
-        ...(request.hyper ? { hyper: true } : {}),
-        request,
-      };
-      const convId = get().conversationId;
-      inFlightReplies.set(placeholder.id, { message: placeholder, convId });
-      set((state) => ({ messages: [...state.messages, placeholder], streaming: true }));
       // The next message goes to it too: the first model is likely still out of reach.
       void useModelsStore.getState().select(model);
-      await run(
-        placeholder.id,
-        fitHistory(history, known?.contextTokens),
-        model,
-        {
-          agent: Boolean(request.agent),
-          hyper: Boolean(request.hyper),
-          reviewAtEnd: Boolean(request.reviewAtEnd),
-          // Asked for one task, so a retry asks for its commands again.
-          runCommands: false,
-        },
-        convId,
-      );
+      await askAgain(fitHistory(history, known?.contextTokens), model, request, failed.target);
       return null;
     },
 
@@ -700,7 +818,7 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
           const usage =
             ev.event === "done" ? ((ev.data as any)?.usage ?? ev.data) : null;
           const msgToSave: UiMessage = endedMsg;
-          void commands
+          const save: Promise<unknown> = commands
             .appendMessage(targetConvId, {
               role: "assistant",
               contentParts: toStored(msgToSave),
@@ -714,8 +832,16 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
             .then((res) => {
               if (res.status === "error") {
                 set({ saveError: "Couldn't save this message." });
+              } else {
+                set((state) => ({
+                  messages: state.messages.map((m) =>
+                    m.id === id ? { ...m, savedId: res.data } : m,
+                  ),
+                }));
               }
-            });
+            })
+            .finally(() => saving.delete(save));
+          saving.add(save);
         }
       }
     },

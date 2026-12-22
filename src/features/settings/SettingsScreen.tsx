@@ -33,6 +33,67 @@ const KEEP_ALIVE_OPTIONS: { id: KeepAlive; label: string }[] = [
   { id: "afterEachReply", label: "Unload after each reply" },
 ];
 
+/** As in Rust (instructions.rs), which refuses more. */
+const INSTRUCTIONS_LIMIT = 4000;
+
+/** The user's own instructions (decision 0046). */
+function YourInstructions() {
+  const saved = useSettingsStore((s) => s.customInstructions);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const text = draft ?? saved;
+  const length = [...text.trim()].length;
+
+  const save = async () => {
+    const failed = await useSettingsStore.getState().setCustomInstructions(text);
+    setError(failed);
+    // What was typed while it saved stays.
+    if (!failed) setDraft((now) => (now === text ? null : now));
+  };
+
+  return (
+    <div className="app-raised p-5 rounded-xl bg-neutral-900 border border-neutral-800 space-y-3">
+      <div>
+        <h2 id="your-instructions" className="text-sm font-semibold text-white">
+          Your instructions
+        </h2>
+        <p className="text-xs text-neutral-400 mt-0.5">
+          How you want models to answer and work. Added to every chat and task. Coding agents
+          opened with Open in… don't get them.
+        </p>
+      </div>
+      <textarea
+        aria-labelledby="your-instructions"
+        rows={4}
+        value={text}
+        onChange={(e) => setDraft(e.target.value)}
+        className="w-full px-3 py-2 bg-neutral-950 border border-neutral-800 rounded-lg text-xs text-neutral-200 focus:outline-none focus:border-neutral-600"
+      />
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        {draft !== null && draft.trim() !== saved && (
+          <button
+            type="button"
+            onClick={() => void save()}
+            className="px-3 py-1.5 rounded-lg border border-neutral-800 bg-neutral-950 text-neutral-200 hover:border-neutral-700 hover:text-white transition-colors cursor-pointer"
+          >
+            Save
+          </button>
+        )}
+        {length > INSTRUCTIONS_LIMIT - 500 && (
+          <span className="text-neutral-400">
+            {length} of {INSTRUCTIONS_LIMIT} characters
+          </span>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="text-xs text-red-400">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function SettingsScreen() {
   const {
     theme,
@@ -170,6 +231,8 @@ export function SettingsScreen() {
             </p>
           )}
         </div>
+
+        <YourInstructions />
 
         {/* Section 2: Theme */}
         <div className="app-raised p-5 rounded-xl bg-neutral-900 border border-neutral-800 space-y-3">

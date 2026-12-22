@@ -5,6 +5,7 @@ import {
   type DirEntry,
   type Harness,
   type LineEnding,
+  type ProjectInstructions,
   type WorkspaceInfo,
 } from "../../lib/bindings";
 import { applyProposal } from "./applyProposal";
@@ -114,6 +115,15 @@ export interface WorkspaceStore {
   review: ReviewFile[];
   /** The review file whose diff is shown in place of the editor. */
   reviewDiff: string | null;
+
+  /** The folder's AGENTS.md or CLAUDE.md and whether it's followed (decision 0046). */
+  instructions: ProjectInstructions | null;
+  instructionsError: string | null;
+  /** The text changed while the question was on screen, so it may not be what was read. */
+  instructionsRewritten: boolean;
+  loadInstructions(): Promise<void>;
+  /** Yes or no to the text the UI was last told about. */
+  followInstructions(follow: boolean): Promise<void>;
 
   loadRecent(): Promise<void>;
   openFolder(): Promise<void>;
@@ -258,6 +268,9 @@ const folderReset = {
   harnessTab: null,
   review: [],
   reviewDiff: null,
+  instructions: null,
+  instructionsError: null,
+  instructionsRewritten: false,
 };
 
 export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
@@ -285,6 +298,35 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   harnessTab: null,
   review: [],
   reviewDiff: null,
+  instructions: null,
+  instructionsError: null,
+  instructionsRewritten: false,
+
+  loadInstructions: async () => {
+    const { info } = get();
+    if (!info) return;
+    const res = await commands.projectInstructions();
+    // Another folder may have opened meanwhile.
+    if (get().info !== info) return;
+    const shown = get().instructions;
+    const next = res.status === "ok" ? res.data : null;
+    const asks = (i: ProjectInstructions) => i.state === "new" || i.state === "changed";
+    if (shown && next && asks(shown) && asks(next) && shown.file === next.file && shown.hash !== next.hash) {
+      set({ instructionsRewritten: true });
+    }
+    set({ instructions: next });
+  },
+
+  followInstructions: async (follow) => {
+    const { info, instructions: shown } = get();
+    if (!shown) return;
+    const res = await commands.followInstructions(shown.hash, follow);
+    // Another folder may have opened meanwhile.
+    if (get().info !== info) return;
+    if (res.status === "error") set({ instructionsError: workspaceErrorText(res.error) });
+    else set({ instructionsError: null, instructionsRewritten: false });
+    await get().loadInstructions();
+  },
 
   loadRecent: async () => {
     const res = await commands.recentFolders();
@@ -703,6 +745,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         expectedVersion: tab.version,
       });
 
+      if (res.status === "ok") noteInstructionsWrite(proposal.path);
       if (res.status === "error") {
         if (res.error.kind === "changedOnDisk") {
           set({ conflict: { path: proposal.path, kind: "changedOnDisk" } });
@@ -823,6 +866,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
         expectedVersion: res.data.version,
       });
       if (written.status === "error") return workspaceErrorText(written.error);
+      noteInstructionsWrite(path);
       await get().reloadIfClean(path);
     }
     set((s) => ({
@@ -873,6 +917,13 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   },
 }));
 
+/** After a write: the folder's instructions are asked for again if it was theirs. */
+export function noteInstructionsWrite(path: string) {
+  if (/^(agents|claude)\.md$/i.test(path)) {
+    void useWorkspaceStore.getState().loadInstructions();
+  }
+}
+
 /** Writes a tab's text to its file; `save` runs these one at a time per file. */
 async function writeTab(path: string, options?: { overwrite?: boolean }) {
   const { getState: get, setState: set } = useWorkspaceStore;
@@ -898,6 +949,7 @@ async function writeTab(path: string, options?: { overwrite?: boolean }) {
   });
 
   if (res.status === "ok") {
+    noteInstructionsWrite(path);
     const newVersion = res.data;
     buffers.markSaved(path, written);
     // Still dirty if the user typed while the file was being written.
