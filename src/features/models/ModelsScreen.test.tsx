@@ -34,6 +34,7 @@ const conn = (id: number, label: string) => ({
 });
 
 import { commands } from "../../lib/bindings";
+import { useWorkspaceStore } from "../workspace/store";
 import { useModelsStore } from "./store";
 import { ModelsScreen } from "./ModelsScreen";
 
@@ -602,5 +603,83 @@ describe("ModelsScreen", () => {
     await waitFor(() => {
       expect(commands.setModelEffort).toHaveBeenLastCalledWith(1, "anthropic/claude", null);
     });
+  });
+});
+
+describe("ModelsScreen: a cloud model in a coding agent", () => {
+  const model = (connectionId: number, modelId: string, supportsTools: boolean | null) => ({
+    connectionId,
+    connectionLabel: "",
+    modelId,
+    displayName: modelId,
+    isDefault: false,
+    supportsTools,
+    isLocal: false,
+    contextTokens: null,
+  });
+  const button = (id: string) => screen.queryByRole("button", { name: `Open ${id} in a coding agent` });
+  const offered = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({ pendingHarness: null });
+    useModelsStore.setState({
+      loadError: null,
+      refreshOllama: vi.fn().mockResolvedValue(undefined),
+      connections: [
+        conn(1, "Router"),
+        { ...conn(2, "Claude"), kind: "anthropic" },
+        { ...conn(3, "Home server"), keyHint: "" },
+      ],
+      chatModels: [model(1, "gpt", null), model(1, "no-tools", false), model(2, "opus", true), model(3, "qwen", true)],
+    });
+    vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
+    vi.mocked(commands.stoppedLocalApps).mockResolvedValue({ status: "ok", data: [] });
+    vi.mocked(commands.installedHarnesses).mockResolvedValue({ status: "ok", data: ["claudeCode", "codex"] });
+  });
+
+  afterEach(cleanup);
+
+  it("is offered unless the model has no tools, and says who is billed", async () => {
+    const onOpenWorkspace = vi.fn();
+    render(<ModelsScreen onOpenWorkspace={onOpenWorkspace} />);
+    await waitFor(() => expect(button("gpt")).not.toBeNull());
+    expect(button("no-tools")).toBeNull();
+    expect(commands.installedHarnesses).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(button("gpt")!);
+    expect(offered()).toEqual(["Claude Code", "Codex"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Codex" }));
+    expect(useWorkspaceStore.getState().pendingHarness).toEqual({
+      harness: "codex",
+      model: "gpt",
+      connectionId: 1,
+      billedTo: "Router",
+    });
+    expect(onOpenWorkspace).toHaveBeenCalled();
+
+    fireEvent.click(button("qwen")!);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Claude Code" }));
+    expect(useWorkspaceStore.getState().pendingHarness).toMatchObject({ connectionId: 3, billedTo: null });
+  });
+
+  it("leaves Codex out for Anthropic, and the button too when nothing is left", async () => {
+    render(<ModelsScreen />);
+    await waitFor(() => expect(button("opus")).not.toBeNull());
+    fireEvent.click(button("opus")!);
+    expect(offered()).toEqual(["Claude Code"]);
+    cleanup();
+
+    vi.mocked(commands.installedHarnesses).mockResolvedValue({ status: "ok", data: ["codex"] });
+    render(<ModelsScreen />);
+    await waitFor(() => expect(button("gpt")).not.toBeNull());
+    expect(button("opus")).toBeNull();
+  });
+
+  it("is absent with no coding agent, or when the look fails", async () => {
+    vi.mocked(commands.installedHarnesses).mockRejectedValue(new Error("no"));
+    render(<ModelsScreen />);
+    await waitFor(() => expect(commands.installedHarnesses).toHaveBeenCalled());
+    expect(button("gpt")).toBeNull();
   });
 });

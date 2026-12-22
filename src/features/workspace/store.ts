@@ -63,10 +63,19 @@ export const harnessLabel = (harness: Harness): string =>
 /** The tallest the terminal gets: what its drag handle allows. */
 export const maxTerminalHeight = () => Math.floor(window.innerHeight * 0.6);
 
-/** A coding agent to run on a local model (decision 0042). */
+/** A connection's model for a coding agent (decision 0045). */
+export interface CloudModel {
+  connectionId: number;
+  /** The connection's name when it has a key: who is billed. */
+  billedTo: string | null;
+}
+
+/** A coding agent to run on a model: an Ollama one has no connection (decision 0042). */
 export interface HarnessRequest {
   harness: Harness;
   model: string;
+  connectionId: number | null;
+  billedTo: string | null;
 }
 
 export interface WorkspaceStore {
@@ -150,7 +159,7 @@ export interface WorkspaceStore {
   showServer(id: number): void;
   setServerTab(id: number | null): void;
   refreshServers(): void;
-  launchHarness(harness: Harness, model: string): void;
+  launchHarness(harness: Harness, model: string, cloud?: CloudModel): void;
   cancelHarness(): void;
   /** Gives the waiting agent a tab and shows it; does nothing if none is waiting. */
   startPending(): void;
@@ -749,7 +758,15 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   setServerTab: (id) => set({ serverTab: id, harnessTab: null }),
   refreshServers: () => set((s) => ({ serversVersion: s.serversVersion + 1 })),
 
-  launchHarness: (harness, model) => set({ pendingHarness: { harness, model } }),
+  launchHarness: (harness, model, cloud) =>
+    set({
+      pendingHarness: {
+        harness,
+        model,
+        connectionId: cloud?.connectionId ?? null,
+        billedTo: cloud?.billedTo ?? null,
+      },
+    }),
   cancelHarness: () => set({ pendingHarness: null }),
   startPending: () => {
     const pending = get().pendingHarness;

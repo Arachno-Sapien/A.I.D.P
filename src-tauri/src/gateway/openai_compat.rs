@@ -137,7 +137,7 @@ struct StreamChunk {
     error: Option<ErrorMessage>,
 }
 
-fn image_part(img: &ImageInput) -> serde_json::Value {
+pub(crate) fn image_part(img: &ImageInput) -> serde_json::Value {
     json!({
         "type": "image_url",
         "image_url": { "url": format!("data:{};base64,{}", img.mime, img.data_base64) },

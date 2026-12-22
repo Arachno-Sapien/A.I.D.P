@@ -177,14 +177,17 @@ describe("generated IPC bindings", () => {
 
   it("harnessOpen sends the terminal, harness, model and size", async () => {
     const channel = new Channel();
-    await commands.harnessOpen(1, "claudeCode", "m", 80, 24, channel as any);
+    await commands.harnessOpen(1, "claudeCode", "m", 3, 80, 24, channel as any);
     expect(invoke).toHaveBeenCalledWith("harness_open", {
       id: 1,
       harness: "claudeCode",
       model: "m",
+      connectionId: 3,
       cols: 80,
       rows: 24,
       onEvent: channel,
     });
+    await commands.harnessContinue(1);
+    expect(invoke).toHaveBeenCalledWith("harness_continue", { id: 1 });
   });
 });

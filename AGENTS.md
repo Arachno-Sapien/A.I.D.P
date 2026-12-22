@@ -180,7 +180,8 @@ src-tauri/
     mcp/                   MCP client, server processes, online servers and their sign-in, tool names (M6)
     connections.rs         connection and model orchestration service
     local_apps.rs          find LM Studio and Jan, start LM Studio's server, open Jan (decision 0035)
-    harness.rs             open a local model in a coding agent, built in or the user's own (decisions 0042, 0044)
+    harness.rs             open a model in a coding agent, built in or the user's own (decisions 0042, 0044, 0045)
+    relay/                 local relay that gives a coding agent a cloud model without its key (decision 0045)
     updates.rs             update state and checks; the plugin is driven from commands/updates.rs
     login_path.rs          PATH from the login shell on macOS and Linux (called first in main.rs)
     secrets.rs             keychain wrapper, the ONLY file that touches keys
@@ -222,7 +223,7 @@ On Linux, the keyring needs a Secret Service (GNOME Keyring or KWallet). If none
 5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval.
 6. **Secrets stay out of prompts.** Files that look like secrets (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.tfvars`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`) are skipped by `list_files`, `read_file`, and `search`; files containing a private key (a `-----BEGIN ... PRIVATE KEY-----` or `-----BEGIN ... PRIVATE KEY BLOCK-----` block, or a PuTTY key) are skipped by `read_file` and `search`. Neither is ever sent as context unless the user adds it by hand. Paths inside the `.git` folder are refused by every workspace command and tool, because its config can hold credentials and its hooks run code.
 7. **Warn without git.** If the folder isn't a git repository, warn before the first AI edit, because there is no easy undo.
-8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042 and 0044) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
+8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042, 0044 and 0045) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
 
 ### Outside tool security (word for word from the design doc; do not weaken)
 
@@ -231,7 +232,7 @@ On Linux, the keyring needs a Secret Service (GNOME Keyring or KWallet). If none
 3. **Descriptions and results are data.** Tool descriptions and results from a server are untrusted. Instructions inside them never skip an approval.
 4. **Servers run outside the folder, as the user.** The app says so when one is added. A server starts only when the model asks for it during a run (decision 0041) or the user tests it, runs in its own folder under the app's data folder, and is stopped with the app, when it is turned off or removed, and after 10 idle minutes.
 5. **No tokens in commands.** A server's command line is stored in SQLite as plain text, so the UI tells the user not to put tokens in it. A sign-in or token for an online server lives in the OS keychain, goes only to that server and its sign-in service, is never returned to the UI or the model, and is deleted with the server (decision 0039). Programs get nothing from the keychain.
-6. **Programs, or HTTPS.** A server is a program over stdio, or an online one at an address the user added (decision 0039): over HTTPS, or plain http only on this computer. The app listens on a port only while the user signs in to one: on this computer only, for the browser's answer.
+6. **Programs, or HTTPS.** A server is a program over stdio, or an online one at an address the user added (decision 0039): over HTTPS, or plain http only on this computer. The app listens on a port only while the user signs in to one (for the browser's answer) or while a coding agent's tab is open on a connection's model (the relay, decision 0045): on this computer only.
 
 ---
 

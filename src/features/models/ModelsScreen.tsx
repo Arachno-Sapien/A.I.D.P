@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { commands, type LocalApp, type LocalServer, type ModelInfo } from "../../lib/bindings";
+import { commands, type Harness, type LocalApp, type LocalServer, type ModelInfo } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { AddConnectionDialog } from "./AddConnectionDialog";
 import { ChooseModels } from "./ChooseModels";
 import { EffortSelect } from "./EffortSelect";
 import { LocalPanel } from "./LocalPanel";
+import { OpenIn } from "./OpenIn";
 import { StoppedApps } from "./StoppedApps";
 import { useModelsStore } from "./store";
 
@@ -74,6 +75,16 @@ export function ModelsScreen({
     return () => {
       alive = false;
     };
+  }, []);
+
+  // The coding agents for Open in…. With none found, or the look failing, there is
+  // simply no button.
+  const [harnesses, setHarnesses] = useState<Harness[]>([]);
+  useEffect(() => {
+    void commands.installedHarnesses().then(
+      (res) => setHarnesses(res.status === "ok" ? res.data : []),
+      () => setHarnesses([]),
+    );
   }, []);
 
   const handleCloseFound = () => {
@@ -243,7 +254,7 @@ export function ModelsScreen({
 
           <StoppedApps apps={stopped} onChanged={() => void detect()} />
 
-          <LocalPanel onOpenWorkspace={onOpenWorkspace} />
+          <LocalPanel onOpenWorkspace={onOpenWorkspace} harnesses={harnesses} />
 
           {cloudConnections.length === 0 && !loadError ? (
             <div className="flex-1 flex flex-col items-center justify-center py-12 text-center bg-neutral-900/40 border border-neutral-800 rounded-xl">
@@ -431,6 +442,17 @@ export function ModelsScreen({
                                 )
                               }
                             />
+                            {m.supportsTools !== false && (
+                              <OpenIn
+                                model={m.modelId}
+                                harnesses={harnesses.filter(
+                                  // Anthropic has nothing Codex can talk to.
+                                  (h) => h !== "codex" || c.kind !== "anthropic",
+                                )}
+                                cloud={{ connectionId: c.id, billedTo: c.keyHint ? c.label : null }}
+                                onOpenWorkspace={onOpenWorkspace}
+                              />
+                            )}
                           </li>
                         ))}
                     </ul>

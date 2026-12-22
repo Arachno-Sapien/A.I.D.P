@@ -136,7 +136,7 @@ export function CodingAgents() {
             type="text"
             value={command}
             onChange={(e) => setCommand(e.target.value)}
-            placeholder="aider --model ollama_chat/{model}"
+            placeholder="aider --model openai/{model}"
             aria-describedby={commandHintId}
             spellCheck={false}
             autoComplete="off"
@@ -145,7 +145,8 @@ export function CodingAgents() {
           <p id={commandHintId} className="text-xs text-neutral-400">
             What you would type in a terminal. {"{model}"} stands for the model&apos;s
             name. A.I.D.P points the usual address and key variables at Ollama on
-            this computer. Don&apos;t put keys in it: it is saved as plain text.
+            this computer, or for a cloud model at a relay that adds your key.
+            Don&apos;t put keys in it: it is saved as plain text.
           </p>
         </div>
 

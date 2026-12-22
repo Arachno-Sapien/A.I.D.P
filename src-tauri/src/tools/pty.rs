@@ -15,6 +15,30 @@ use tauri::ipc::Channel;
 pub enum TerminalEvent {
     Output(String),
     Exit,
+    /// What a coding agent on a cloud model has used so far (decision 0045).
+    Usage(HarnessUse),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct HarnessUse {
+    /// All input, the cached part included.
+    pub tokens_in: u32,
+    pub tokens_cached: u32,
+    pub tokens_out: u32,
+    pub paused: bool,
+}
+
+impl From<crate::relay::Use> for HarnessUse {
+    fn from(used: crate::relay::Use) -> Self {
+        let fit = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
+        Self {
+            tokens_in: fit(used.tokens_in),
+            tokens_cached: fit(used.tokens_cached),
+            tokens_out: fit(used.tokens_out),
+            paused: used.paused,
+        }
+    }
 }
 
 pub fn take_utf8(buf: &mut Vec<u8>) -> String {
@@ -76,6 +100,8 @@ pub struct Terminal {
     /// Set by `ending_children`.
     #[cfg(windows)]
     ends_children: bool,
+    /// Set by `holding`: dropped with the terminal.
+    held: Option<Box<dyn std::any::Any + Send + Sync>>,
 }
 
 impl Terminal {
@@ -178,6 +204,7 @@ impl Terminal {
             process,
             #[cfg(windows)]
             ends_children: false,
+            held: None,
         })
     }
 
@@ -190,6 +217,12 @@ impl Terminal {
         {
             self.ends_children = true;
         }
+        self
+    }
+
+    /// Keeps `value` until the terminal is dropped: a cloud model's lease.
+    pub fn holding(mut self, value: Box<dyn std::any::Any + Send + Sync>) -> Self {
+        self.held = Some(value);
         self
     }
 
@@ -239,6 +272,8 @@ impl Drop for Terminal {
         if let Ok(mut lock) = self.master.lock() {
             let _ = lock.take();
         }
+        // After the program: a cloud model's session ends with its agent.
+        drop(self.held.take());
     }
 }
 
@@ -246,6 +281,9 @@ impl Drop for Terminal {
 #[derive(Default)]
 pub struct TerminalState {
     terms: Mutex<HashMap<u32, Terminal>>,
+    /// For the tabs on a cloud model (decision 0045). Here, not managed on its own,
+    /// because a command takes ten arguments at most and `harness_open` uses them.
+    pub relay: crate::relay::Relay,
 }
 
 impl TerminalState {

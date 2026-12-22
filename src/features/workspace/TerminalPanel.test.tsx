@@ -52,6 +52,7 @@ vi.mock("../../lib/bindings", () => ({
     terminalResize: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     terminalClose: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     harnessOpen: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    harnessContinue: vi.fn().mockResolvedValue(undefined),
     serverList: vi.fn().mockResolvedValue([]),
     serverAttach: vi.fn().mockResolvedValue(true),
     serverStop: vi.fn().mockResolvedValue(true),
@@ -260,7 +261,7 @@ describe("TerminalPanel harness tabs", () => {
     channels.length = 0;
     vi.mocked(commands.serverList).mockResolvedValue([]);
     useWorkspaceStore.setState({
-      harnesses: [{ id: 7, harness: "claudeCode", model: "qwen3.5:2b" }],
+      harnesses: [{ id: 7, harness: "claudeCode", model: "qwen3.5:2b", connectionId: null, billedTo: null }],
       harnessTab: 7,
       serverTab: null,
     });
@@ -276,6 +277,7 @@ describe("TerminalPanel harness tabs", () => {
         7,
         "claudeCode",
         "qwen3.5:2b",
+        null,
         80,
         24,
         expect.anything(),
@@ -382,7 +384,7 @@ describe("TerminalPanel harness tabs", () => {
 
   it("names the user's own agent by its saved name", async () => {
     useWorkspaceStore.setState({
-      harnesses: [{ id: 8, harness: { custom: "Aider" }, model: "m" }],
+      harnesses: [{ id: 8, harness: { custom: "Aider" }, model: "m", connectionId: null, billedTo: null }],
       harnessTab: 8,
     });
     render(<TerminalPanel />);
@@ -392,6 +394,7 @@ describe("TerminalPanel harness tabs", () => {
         8,
         { custom: "Aider" },
         "m",
+        null,
         80,
         24,
         expect.anything(),
@@ -465,5 +468,83 @@ describe("TerminalPanel harness tabs", () => {
       finish();
     });
     expect(commands.terminalResize).toHaveBeenCalledWith(0, 120, 24);
+  });
+});
+
+describe("TerminalPanel: a cloud model's tab", () => {
+  const tab = (billedTo: string | null) => ({
+    harnesses: [{ id: 9, harness: "claudeCode" as const, model: "gpt", connectionId: 4, billedTo }],
+    harnessTab: 9,
+    serverTab: null,
+  });
+  const use = (paused: boolean) => ({
+    event: "usage",
+    data: { tokensIn: 48213, tokensCached: 31002, tokensOut: 1_934_000, paused },
+  });
+  // The shell's channel is first; the agent's is made after it.
+  const agent = () => channels[channels.length - 1];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    channels.length = 0;
+    vi.mocked(commands.serverList).mockResolvedValue([]);
+    useWorkspaceStore.setState(tab("Router"));
+  });
+
+  it("opens with its connection and counts what is used, quietly", async () => {
+    render(<TerminalPanel />);
+    await waitFor(() =>
+      expect(commands.harnessOpen).toHaveBeenCalledWith(9, "claudeCode", "gpt", 4, 80, 24, expect.anything()),
+    );
+    const line = () => screen.getByText(/tokens in/);
+    expect(line().textContent).toBe("Billed to your Router key: 0 tokens in, 0 cached, 0 out.");
+
+    act(() => agent().onmessage(use(false)));
+    expect(line().textContent).toBe("Billed to your Router key: 48.2k tokens in, 31.0k cached, 1.9M out.");
+    expect(line().title).toBe("48,213 tokens in, 31,002 cached, 1,934,000 out.");
+    expect(line().closest("[aria-live], [role]:not([role=tabpanel])")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("names no bill without a key", async () => {
+    useWorkspaceStore.setState(tab(null));
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+    expect(screen.getByText(/tokens in/).textContent).toBe("0 tokens in, 0 cached, 0 out.");
+  });
+
+  it("says when it is paused, and Continue resumes it", async () => {
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+    act(() => agent().onmessage(use(true)));
+
+    expect(screen.getByRole("alert").textContent).toContain("Paused after 1,000,000 new tokens.");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(commands.harnessContinue).toHaveBeenCalledWith(9);
+    act(() => agent().onmessage(use(false)));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("starts counting again after a restart", async () => {
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+    act(() => agent().onmessage(use(true)));
+    act(() => agent().onmessage({ event: "exit" }));
+    // Nothing to continue once the agent has ended.
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Restart" }));
+    });
+    expect(screen.getByText(/tokens in/).textContent).toContain(": 0 tokens in");
+  });
+
+  it("an Ollama model's tab has no usage line", async () => {
+    useWorkspaceStore.setState({
+      harnesses: [{ id: 9, harness: "claudeCode", model: "m", connectionId: null, billedTo: null }],
+      harnessTab: 9,
+    });
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+    expect(screen.queryByText(/tokens in/)).toBeNull();
   });
 });

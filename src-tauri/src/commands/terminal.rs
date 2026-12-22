@@ -1,6 +1,7 @@
 use crate::connections::{AppError, Services};
 use crate::harness::{self, CustomHarness, Harness};
 use crate::ollama::process;
+use crate::relay::Lease;
 use crate::tools::pty::{default_shell, Terminal, TerminalEvent, TerminalState};
 use crate::workspace::{WorkspaceError, WorkspaceState};
 use tauri::ipc::Channel;
@@ -91,7 +92,8 @@ pub fn remove_custom_harness(
     services.remove_custom_harness(&name)
 }
 
-/// Starts `harness` on the local model `model` in terminal `id`, in the open folder.
+/// Starts `harness` on `model` in terminal `id`, in the open folder: an Ollama model,
+/// or with `connection_id` that connection's model through the relay (decision 0045).
 #[tauri::command]
 #[specta::specta]
 #[allow(clippy::too_many_arguments)]
@@ -102,6 +104,7 @@ pub async fn harness_open(
     id: u32,
     harness: Harness,
     model: String,
+    connection_id: Option<u32>,
     cols: u16,
     rows: u16,
     on_event: Channel<TerminalEvent>,
@@ -127,6 +130,23 @@ pub async fn harness_open(
         ),
         _ => None,
     };
+    if let Some(connection_id) = connection_id {
+        let usage = on_event.clone();
+        let (command, lease) = harness::cloud(
+            &services,
+            &terminal.relay,
+            id,
+            &harness,
+            own.as_ref().map(|h| h.command.as_str()),
+            connection_id,
+            &model,
+            move |used| {
+                let _ = usage.send(TerminalEvent::Usage(used.into()));
+            },
+        )
+        .await?;
+        return start(&terminal, id, &root, command, cols, rows, on_event, Some(lease));
+    }
     crate::ollama::service::ensure_running(&services).await?;
     let model = services.prepare_harness_model(&model).await?;
     let command = match own {
@@ -138,8 +158,31 @@ pub async fn harness_open(
             harness::command(&ollama, harness, &model)
         }
     };
-    Terminal::start(&root, command, cols, rows, on_event)
-        .and_then(|term| terminal.insert(id, term.ending_children()))
+    start(&terminal, id, &root, command, cols, rows, on_event, None)
+}
+
+/// Starts a harness's terminal. The lease, if any, lives as long as the terminal,
+/// and ends here if the start fails.
+#[allow(clippy::too_many_arguments)]
+fn start(
+    terminal: &TerminalState,
+    id: u32,
+    root: &std::path::Path,
+    command: portable_pty::CommandBuilder,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+    lease: Option<Lease>,
+) -> Result<(), AppError> {
+    Terminal::start(root, command, cols, rows, on_event)
+        .and_then(|term| {
+            let term = term.ending_children();
+            let term = match lease {
+                Some(lease) => term.holding(Box::new(lease)),
+                None => term,
+            };
+            terminal.insert(id, term)
+        })
         .map_err(|e| AppError::Ollama {
             message: match e {
                 WorkspaceError::Io { message } | WorkspaceError::Storage { message } => message,
@@ -148,6 +191,12 @@ pub async fn harness_open(
         })
 }
 
+/// Continue: a paused cloud tab may use another batch of tokens.
+#[tauri::command]
+#[specta::specta]
+pub fn harness_continue(terminal: State<'_, TerminalState>, id: u32) {
+    terminal.relay.resume(id);
+}
 
 /// The servers the agent started (decision 0030), for the terminal tabs.
 #[tauri::command]

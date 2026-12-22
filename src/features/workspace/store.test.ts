@@ -950,6 +950,8 @@ describe("harness tabs", () => {
     expect(useWorkspaceStore.getState().pendingHarness).toEqual({
       harness: "claudeCode",
       model: "qwen3.5:2b",
+      connectionId: null,
+      billedTo: null,
     });
 
     useWorkspaceStore.setState({ serverTab: 3 });
@@ -957,7 +959,7 @@ describe("harness tabs", () => {
     useWorkspaceStore.getState().startPending();
     const s = useWorkspaceStore.getState();
     expect(s.harnesses).toEqual([
-      { id: expect.any(Number), harness: "claudeCode", model: "qwen3.5:2b" },
+      { id: expect.any(Number), harness: "claudeCode", model: "qwen3.5:2b", connectionId: null, billedTo: null },
     ]);
     expect(s.harnesses[0]!.id).toBeGreaterThan(0);
     expect(s.harnessTab).toBe(s.harnesses[0]!.id);

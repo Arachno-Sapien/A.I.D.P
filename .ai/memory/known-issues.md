@@ -109,6 +109,7 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 - **2026-12-12 · The test app shares the real keychain.** `--config` with another identifier gives a test run its own database, but `secrets.rs` always uses the service name `com.aidp.desktop`. Deleting a *connection* or an online *server* in a test run deletes the real entry with the same id. Never delete connections there; check `cmdkey /list` after.
 - **2026-12-12 · Figma's online MCP server** answers 403 to app registration: it takes only clients Figma has approved. GitHub's has no registration at all (token only).
+- **2026-12-22 · Relay tests must not use `Host::DeepSeek` with Messages.** That route has a fixed real address (`api.deepseek.com/anthropic`), so a test sends its made-up key there instead of to the fake server.
 
 ## From docs, not yet seen here (check when you get there)
 

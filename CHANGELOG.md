@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.19] - 2026-12-22
+
+### Added
+- **Cloud models in coding agents:** **Open in…** is now on cloud models too (and on LM Studio, Bionic, Jan and custom endpoints), for Claude Code, Codex, OpenCode and your own agents. The agent never gets your API key: it gets a temporary one for a relay on your computer. Codex isn't offered for Anthropic models.
+- **Token count and pause:** a line above the agent says whose key is billed and counts tokens. After 1,000,000 new tokens it pauses until you click **Continue**.
+
 ## [0.1.0-rc.18] - 2026-12-22
 
 ### Added

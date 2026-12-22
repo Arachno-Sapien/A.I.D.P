@@ -55,8 +55,13 @@ export const commands = {
 	listCustomHarnesses: () => typedError<CustomHarness[], AppError_Serialize>(__TAURI_INVOKE("list_custom_harnesses")),
 	addCustomHarness: (name: string, command: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("add_custom_harness", { name, command })),
 	removeCustomHarness: (name: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("remove_custom_harness", { name })),
-	/**  Starts `harness` on the local model `model` in terminal `id`, in the open folder. */
-	harnessOpen: (id: number, harness: Harness, model: string, cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("harness_open", { id, harness, model, cols, rows, onEvent })),
+	/**
+	 *  Starts `harness` on `model` in terminal `id`, in the open folder: an Ollama model,
+	 *  or with `connection_id` that connection's model through the relay (decision 0045).
+	 */
+	harnessOpen: (id: number, harness: Harness, model: string, connectionId: number | null, cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("harness_open", { id, harness, model, connectionId, cols, rows, onEvent })),
+	/**  Continue: a paused cloud tab may use another batch of tokens. */
+	harnessContinue: (id: number) => __TAURI_INVOKE<void>("harness_continue", { id }),
 	/**  The servers the agent started (decision 0030), for the terminal tabs. */
 	serverList: () => __TAURI_INVOKE<ServerInfo[]>("server_list"),
 	/**  Shows a server in a tab: its kept output, then what it prints next. */
@@ -359,6 +364,14 @@ export type Harness = "claudeCode" | "codex" | "openCode" |
 /**  One the user saved in Settings, by its name. */
 { custom: string };
 
+export type HarnessUse = {
+	/**  All input, the cached part included. */
+	tokensIn: number,
+	tokensCached: number,
+	tokensOut: number,
+	paused: boolean,
+};
+
 /**
  *  An image attached to one message, as base64 (decision 0019), or returned by an
  *  outside tool (decision 0031).
@@ -545,7 +558,9 @@ export type StoredMessage_Serialize = {
 	createdAt: number,
 };
 
-export type TerminalEvent = { event: "output"; data: string } | { event: "exit" };
+export type TerminalEvent = { event: "output"; data: string } | { event: "exit" } | 
+/**  What a coding agent on a cloud model has used so far (decision 0045). */
+{ event: "usage"; data: HarnessUse };
 
 export type Theme = "dark" | "light" | "system" | "glass" | "soft" | "cyber" | "elegant";
 

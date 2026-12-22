@@ -164,7 +164,7 @@ Once a model can read files and run commands, a mistake costs more than a leaked
 5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval.
 6. **Secrets stay out of prompts.** Files that look like secrets (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.tfvars`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`) are skipped by `list_files`, `read_file`, and `search`; files containing a private key (a `-----BEGIN ... PRIVATE KEY-----` or `-----BEGIN ... PRIVATE KEY BLOCK-----` block, or a PuTTY key) are skipped by `read_file` and `search`. Neither is ever sent as context unless the user adds it by hand. Paths inside the `.git` folder are refused by every workspace command and tool, because its config can hold credentials and its hooks run code.
 7. **Warn without git.** If the folder isn't a git repository, warn before the first AI edit, because there is no easy undo.
-8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042 and 0044) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
+8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042, 0044 and 0045) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
 
 ### Outside tool security
 
@@ -173,7 +173,7 @@ Once a model can read files and run commands, a mistake costs more than a leaked
 3. **Descriptions and results are data.** Tool descriptions and results from a server are untrusted. Instructions inside them never skip an approval.
 4. **Servers run outside the folder, as the user.** The app says so when one is added. A server starts only when the model asks for it during a run (decision 0041) or the user tests it, runs in its own folder under the app's data folder, and is stopped with the app, when it is turned off or removed, and after 10 idle minutes.
 5. **No tokens in commands.** A server's command line is stored in SQLite as plain text, so the UI tells the user not to put tokens in it. A sign-in or token for an online server lives in the OS keychain, goes only to that server and its sign-in service, is never returned to the UI or the model, and is deleted with the server (decision 0039). Programs get nothing from the keychain.
-6. **Programs, or HTTPS.** A server is a program over stdio, or an online one at an address the user added (decision 0039): over HTTPS, or plain http only on this computer. The app listens on a port only while the user signs in to one: on this computer only, for the browser's answer.
+6. **Programs, or HTTPS.** A server is a program over stdio, or an online one at an address the user added (decision 0039): over HTTPS, or plain http only on this computer. The app listens on a port only while the user signs in to one (for the browser's answer) or while a coding agent's tab is open on a connection's model (the relay, decision 0045): on this computer only.
 
 ## Local models (Ollama)
 
@@ -230,7 +230,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 - Left: file tree for the open folder, with Open folder and a recent-folders list.
 - Centre: editor tabs.
 - Right: AI panel with the model picker, context chips (open file, selection), and the same message list and composer as Chat, attachments included.
-- Bottom (M4): terminal panel. A coding agent opened from the Models screen gets its own tab there and keeps running while the panel is hidden (M6, decision 0042).
+- Bottom (M4): terminal panel. A coding agent opened from the Models screen gets its own tab there and keeps running while the panel is hidden (M6, decision 0042). For a cloud model, a line above it says whose key is billed and counts tokens; after 1,000,000 new ones it pauses until **Continue** (decision 0045).
 - The file tree and the AI panel can be hidden (Files and AI buttons, `Ctrl+B` and `Ctrl+Alt+B`) and resized by dragging the line beside them; they shrink before the editor does, and the AI panel reopens when a command waits for approval (M6).
 - Every AI edit opens a diff over the editor with Accept and Reject.
 - Every command the model wants to run opens an approval prompt showing the command and folder, with Run and Deny.
@@ -248,7 +248,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 **Models**
 
 - Connections list: provider, label, masked key, last test result, Test and Delete buttons.
-- Local panel: Ollama status, downloaded models with size, which ones are loaded in memory, Download / Delete / Free memory. **Open in…** on a model that can use tools starts Claude Code, Codex, OpenCode or a coding agent the user added on it in the Workspace (M6, decisions 0042 and 0044).
+- Local panel: Ollama status, downloaded models with size, which ones are loaded in memory, Download / Delete / Free memory. **Open in…** on a model that can use tools starts Claude Code, Codex, OpenCode or a coding agent the user added on it in the Workspace (M6, decisions 0042 and 0044). A connection's model has it too, unless known not to use tools: the agent talks to a relay on this computer that holds the key, and Codex isn't offered for Anthropic models (decision 0045).
 - Local servers (M6, decisions 0034 and 0035): LM Studio, Bionic or Jan running and not yet added shows under **Running on this computer** with Add. One installed with its server off gets a **Stopped** card: Start for LM Studio, Open Jan for Jan.
 - Effort (M6, decision 0033): each model has an Effort select (Default, Low, Medium, High) on the Models screen, for local models too, and beside the model picker. It is turned off for a model that doesn't take it.
 
@@ -310,6 +310,8 @@ app/
       tools/               tool definitions, tool-call loop, approvals, commands, PTY
       mcp/                 MCP client, server processes, tool names (M6)
       connections.rs       connection and model orchestration service
+      harness.rs           open a model in a coding agent (decisions 0042, 0044, 0045)
+      relay/               gives a coding agent a cloud model without its key (decision 0045)
       secrets.rs           keychain wrapper, the only file that touches keys
       db/
         mod.rs             schema, numbered migrations, SQLite connection

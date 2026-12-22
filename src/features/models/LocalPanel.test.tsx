@@ -30,7 +30,6 @@ vi.mock("../../lib/bindings", () => ({
     ollamaUnload: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setModelContext: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setModelEffort: vi.fn().mockResolvedValue({ status: "ok", data: null }),
-    installedHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
   },
 }));
 
@@ -399,53 +398,37 @@ describe("LocalPanel Open in…", () => {
     });
   });
 
-  it("is offered for tool models once a coding agent is installed", async () => {
-    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce({ status: "ok", data: ["claudeCode"] });
-    render(<LocalPanel />);
+  it("is offered for tool models once a coding agent is installed", () => {
+    render(<LocalPanel harnesses={["claudeCode"]} />);
 
-    const button = await screen.findByRole("button", { name });
+    const button = screen.getByRole("button", { name });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     expect(screen.getAllByRole("button", { name: /in a coding agent/ })).toHaveLength(1);
-    expect(commands.installedHarnesses).toHaveBeenCalledTimes(1);
   });
 
-  it("is absent with no coding agent, or when the look fails", async () => {
+  it("is absent with no coding agent", () => {
     render(<LocalPanel />);
-    await waitFor(() => expect(commands.installedHarnesses).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name })).toBeNull();
-    cleanup();
-
-    vi.mocked(commands.installedHarnesses).mockRejectedValueOnce(new Error("no"));
-    render(<LocalPanel />);
-    await waitFor(() => expect(commands.installedHarnesses).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole("button", { name })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("is offered for the user's own agent alone, under its name", async () => {
-    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce({
-      status: "ok",
-      data: [{ custom: "Aider" }],
-    });
-    render(<LocalPanel />);
+  it("is offered for the user's own agent alone, under its name", () => {
+    render(<LocalPanel harnesses={[{ custom: "Aider" }]} />);
 
-    fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Aider" }));
     expect(useWorkspaceStore.getState().pendingHarness).toEqual({
       harness: { custom: "Aider" },
       model: "qwen3.5:2b",
+      connectionId: null,
+      billedTo: null,
     });
   });
 
-  it("lists the installed agents, and opens the Workspace for the one chosen", async () => {
-    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce({
-      status: "ok",
-      data: ["claudeCode", "openCode"],
-    });
+  it("lists the installed agents, and opens the Workspace for the one chosen", () => {
     const onOpenWorkspace = vi.fn();
-    render(<LocalPanel onOpenWorkspace={onOpenWorkspace} />);
+    render(<LocalPanel harnesses={["claudeCode", "openCode"]} onOpenWorkspace={onOpenWorkspace} />);
 
-    fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click(screen.getByRole("button", { name }));
     expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
       "Claude Code",
       "OpenCode",
@@ -455,6 +438,8 @@ describe("LocalPanel Open in…", () => {
     expect(useWorkspaceStore.getState().pendingHarness).toEqual({
       harness: "openCode",
       model: "qwen3.5:2b",
+      connectionId: null,
+      billedTo: null,
     });
     expect(onOpenWorkspace).toHaveBeenCalled();
     expect(screen.queryByRole("menu")).toBeNull();

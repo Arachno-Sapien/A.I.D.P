@@ -10,6 +10,7 @@ pub mod local_apps;
 pub mod login_path;
 pub mod mcp;
 pub mod ollama;
+pub mod relay;
 pub mod secrets;
 pub mod tools;
 pub mod updates;
@@ -82,6 +83,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::terminal::add_custom_harness,
         commands::terminal::remove_custom_harness,
         commands::terminal::harness_open,
+        commands::terminal::harness_continue,
         commands::terminal::server_list,
         commands::terminal::server_attach,
         commands::terminal::server_stop,

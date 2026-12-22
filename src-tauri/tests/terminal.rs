@@ -2,7 +2,17 @@
 
 mod common;
 
-use aidp_lib::harness::{Harness, command, custom_command, installed_in};
+use aidp_lib::connections::{AppError, Services};
+use aidp_lib::db;
+use aidp_lib::db::connections::{insert_connection, set_models};
+use aidp_lib::gateway::{ConnectionKind, ModelInfo};
+use aidp_lib::harness::{
+    Agent, Cloud, Harness, check_cloud, cloud, cloud_command, command, custom_command,
+    installed_in,
+};
+use aidp_lib::relay::{Host, Relay};
+use aidp_lib::secrets::{MemoryStore, SecretStore};
+use secrecy::SecretString;
 use aidp_lib::tools::pty::{Terminal, TerminalEvent, TerminalState};
 use common::{capture_terminal, TempDir};
 use portable_pty::CommandBuilder;
@@ -381,4 +391,245 @@ fn closing_an_agent_that_is_still_starting_leaves_nothing_running() {
         .output()
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "0", "programs still running");
+}
+
+const REAL_KEY: &str = "sk-real-0123456789abcdef";
+
+fn on_cloud(speaks: Host, window: Option<u32>) -> Cloud<'static> {
+    Cloud { root: "http://127.0.0.1:5000", key: "session-key", model: "vendor/m-1", window, speaks }
+}
+
+fn var(cmd: &CommandBuilder, name: &str) -> Option<String> {
+    cmd.get_env(name).and_then(|v| v.to_str()).map(str::to_string)
+}
+
+/// The line a built-in agent is run with, after the program.
+fn line(cmd: &CommandBuilder) -> String {
+    let argv: Vec<&str> = cmd.get_argv().iter().map(|a| a.to_str().unwrap()).collect();
+    let (line, program) = if cfg!(windows) {
+        assert_eq!(argv, ["cmd.exe", "/D", "/C", "call", "%AIDP_COMMAND%"]);
+        assert_eq!(var(cmd, "NoDefaultCurrentDirectoryInExePath").as_deref(), Some("1"));
+        (var(cmd, "AIDP_COMMAND").unwrap(), "\"%AIDP_PROGRAM%\" ")
+    } else {
+        assert_eq!(&argv[..2], ["sh", "-c"]);
+        (argv[2].to_string(), "\"$AIDP_PROGRAM\" ")
+    };
+    assert_eq!(var(cmd, "AIDP_PROGRAM").as_deref(), Some("/opt/agent"));
+    line.strip_prefix(program).unwrap().to_string()
+}
+
+fn skips_no_proxy(cmd: &CommandBuilder) {
+    for name in ["NO_PROXY", "no_proxy"] {
+        assert!(var(cmd, name).unwrap().ends_with("127.0.0.1,localhost"), "{name}");
+    }
+}
+
+#[test]
+fn claude_code_is_pointed_at_the_relay() {
+    let path = Path::new("/opt/agent");
+    let cmd = cloud_command(Agent::ClaudeCode(path), &on_cloud(Host::Anthropic, Some(9000)));
+    assert_eq!(line(&cmd), "--model \"vendor/m-1\"");
+    for (name, value) in [
+        ("ANTHROPIC_BASE_URL", "http://127.0.0.1:5000"),
+        ("ANTHROPIC_AUTH_TOKEN", "session-key"),
+        ("ANTHROPIC_API_KEY", ""),
+        ("CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST", "1"),
+        ("CLAUDE_CODE_USE_BEDROCK", ""),
+        ("CLAUDE_CODE_USE_VERTEX", ""),
+        ("CLAUDE_CODE_USE_GATEWAY", ""),
+        ("ANTHROPIC_DEFAULT_OPUS_MODEL", "vendor/m-1"),
+        ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "vendor/m-1"),
+        ("CLAUDE_CODE_SUBAGENT_MODEL", "vendor/m-1"),
+    ] {
+        assert_eq!(var(&cmd, name).as_deref(), Some(value), "{name}");
+    }
+    skips_no_proxy(&cmd);
+
+    let only_for_others = [
+        "CLAUDE_CODE_ATTRIBUTION_HEADER",
+        "CLAUDE_CODE_AUTO_MODE_SERVER",
+        "CLAUDE_CODE_MAX_CONTEXT_TOKENS",
+        "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS",
+    ];
+    // What the user's own environment holds stays; nothing of these is added for Anthropic.
+    for name in only_for_others {
+        assert_eq!(var(&cmd, name), std::env::var(name).ok(), "{name}");
+    }
+    let router = cloud_command(Agent::ClaudeCode(path), &on_cloud(Host::OpenRouter, Some(9000)));
+    assert_eq!(var(&router, "CLAUDE_CODE_MAX_CONTEXT_TOKENS").as_deref(), Some("9000"));
+    assert_eq!(var(&router, "CLAUDE_CODE_ATTRIBUTION_HEADER").as_deref(), Some("0"));
+    assert_eq!(var(&router, only_for_others[3]), std::env::var(only_for_others[3]).ok());
+    let translated = cloud_command(Agent::ClaudeCode(path), &on_cloud(Host::OpenAi, None));
+    assert_eq!(var(&translated, "CLAUDE_CODE_MAX_CONTEXT_TOKENS").as_deref(), Some("128000"));
+    assert_eq!(var(&translated, "CLAUDE_CODE_AUTO_MODE_SERVER").as_deref(), Some("0"));
+    assert_eq!(var(&translated, "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS").as_deref(), Some("1"));
+}
+
+#[test]
+fn codex_gets_a_provider_of_its_own() {
+    let cmd = cloud_command(Agent::Codex(Path::new("/opt/agent")), &on_cloud(Host::Other, None));
+    assert_eq!(
+        line(&cmd),
+        "-c model_provider=aidp -c model_providers.aidp.name=AIDP \
+         -c model_providers.aidp.base_url=http://127.0.0.1:5000/v1 \
+         -c model_providers.aidp.env_key=AIDP_SESSION_KEY -c model_context_window=128000 \
+         -m \"vendor/m-1\""
+    );
+    assert_eq!(var(&cmd, "AIDP_SESSION_KEY").as_deref(), Some("session-key"));
+    skips_no_proxy(&cmd);
+}
+
+#[test]
+fn opencode_is_set_up_for_its_version() {
+    let path = Path::new("/opt/agent");
+    let config = |cmd: &CommandBuilder| -> serde_json::Value {
+        serde_json::from_str(&var(cmd, "OPENCODE_CONFIG_CONTENT").unwrap()).unwrap()
+    };
+    let one = cloud_command(Agent::OpenCode(path, 1), &on_cloud(Host::Other, Some(40_000)));
+    assert_eq!(line(&one), "--model \"aidp/vendor/m-1\"");
+    assert_eq!(
+        config(&one),
+        serde_json::json!({
+            "model": "aidp/vendor/m-1", "small_model": "aidp/vendor/m-1",
+            "provider": { "aidp": {
+                "npm": "@ai-sdk/openai-compatible", "name": "A.I.D.P",
+                "options": { "baseURL": "http://127.0.0.1:5000/v1", "apiKey": "session-key" },
+                "models": { "vendor/m-1": { "name": "vendor/m-1", "limit": { "context": 40000, "output": 8192 } } },
+            } },
+        })
+    );
+    let claude = cloud_command(Agent::OpenCode(path, 1), &on_cloud(Host::Anthropic, None));
+    assert_eq!(config(&claude)["provider"]["aidp"]["npm"], "@ai-sdk/anthropic");
+    let two = cloud_command(Agent::OpenCode(path, 2), &on_cloud(Host::Other, None));
+    assert_eq!(line(&two), "--standalone");
+    let provider = &config(&two)["providers"]["aidp"];
+    assert_eq!(provider["package"], "@opencode/ai/providers/openai-compatible");
+    assert_eq!(provider["env"], serde_json::json!(["AIDP_SESSION_KEY"]));
+    assert_eq!(provider["settings"]["baseURL"], "http://127.0.0.1:5000/v1");
+    assert_eq!(var(&two, "AIDP_SESSION_KEY").as_deref(), Some("session-key"));
+}
+
+#[test]
+fn a_users_agent_on_a_cloud_model_gets_the_relay_and_no_ollama() {
+    let cmd = cloud_command(Agent::Custom("aider --model openai/{model}"), &on_cloud(Host::Other, None));
+    let ran = if cfg!(windows) {
+        var(&cmd, "AIDP_COMMAND").unwrap()
+    } else {
+        cmd.get_argv()[2].to_str().unwrap().to_string()
+    };
+    assert_eq!(ran, "aider --model openai/vendor/m-1");
+    for (name, value) in [
+        ("OPENAI_BASE_URL", "http://127.0.0.1:5000/v1"),
+        ("OPENAI_API_BASE", "http://127.0.0.1:5000/v1"),
+        ("ANTHROPIC_BASE_URL", "http://127.0.0.1:5000"),
+        ("ANTHROPIC_API_BASE", "http://127.0.0.1:5000"),
+        ("OPENAI_API_KEY", "session-key"),
+        ("ANTHROPIC_AUTH_TOKEN", "session-key"),
+        ("ANTHROPIC_API_KEY", "session-key"),
+    ] {
+        assert_eq!(var(&cmd, name).as_deref(), Some(value), "{name}");
+    }
+    assert_eq!(var(&cmd, "OLLAMA_API_BASE"), std::env::var("OLLAMA_API_BASE").ok());
+    skips_no_proxy(&cmd);
+}
+
+#[test]
+fn what_cannot_work_is_refused() {
+    assert!(check_cloud(&Harness::Codex, Host::Anthropic, 1).is_err());
+    assert!(check_cloud(&Harness::Codex, Host::OpenAi, 1).is_ok());
+    assert!(check_cloud(&Harness::ClaudeCode, Host::Anthropic, 1).is_ok());
+    assert!(check_cloud(&Harness::OpenCode, Host::Anthropic, 1).is_ok());
+    assert_eq!(
+        check_cloud(&Harness::OpenCode, Host::Anthropic, 2).unwrap_err(),
+        "OpenCode 2 can't use this connection yet. Use Claude Code."
+    );
+}
+
+fn with_connection(kind: ConnectionKind, base_url: &str) -> (Services, u32) {
+    let mut conn = db::open_in_memory().unwrap();
+    let id = insert_connection(&conn, kind, "Cloud", base_url, "cdef", 1).unwrap();
+    let model = ModelInfo {
+        id: "m".into(),
+        display_name: "M".into(),
+        context_window: Some(64_000),
+        supports_tools: Some(true),
+        effort_support: None,
+    };
+    set_models(&mut conn, id, &[model]).unwrap();
+    let store = std::sync::Arc::new(MemoryStore::default());
+    store.set(id, &SecretString::from(REAL_KEY.to_string())).unwrap();
+    (Services::new(conn, store, reqwest::Client::new()), id)
+}
+
+#[tokio::test]
+async fn a_cloud_launch_holds_no_real_key_and_ends_with_its_terminal() {
+    let (services, id) = with_connection(ConnectionKind::OpenaiCompat, "https://api.openai.com/v1");
+    let (upstream, window) = services.upstream_for(id, "m").unwrap();
+    assert_eq!((upstream.host, window), (Host::OpenAi, Some(64_000)));
+
+    let relay = Relay::default();
+    let own = Harness::Custom("Aider".to_string());
+    let (cmd, lease) = cloud(&services, &relay, 3, &own, Some("x {model}"), id, "m", |_| {})
+        .await
+        .unwrap();
+    assert!(!format!("{cmd:?}").contains(REAL_KEY));
+    assert_eq!(var(&cmd, "OPENAI_API_KEY").as_deref(), Some(lease.key()));
+    let address = lease.root().trim_start_matches("http://").to_string();
+    assert!(std::net::TcpStream::connect(&address).is_ok());
+
+    // The terminal keeps the session; closing it ends it.
+    let temp = TempDir::new();
+    let (channel, _) = capture_terminal();
+    let term = Terminal::start(temp.path(), shell(), 80, 24, channel)
+        .unwrap()
+        .ending_children()
+        .holding(Box::new(lease));
+    assert!(std::net::TcpStream::connect(&address).is_ok());
+    drop(term);
+    let start = Instant::now();
+    while std::net::TcpStream::connect(&address).is_ok() {
+        assert!(start.elapsed() < Duration::from_secs(5), "the port stayed open");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_launch_that_cannot_work_is_refused_before_the_relay_opens() {
+    let relay = Relay::default();
+    let own = Harness::Custom("Aider".to_string());
+    for (kind, url, harness, model) in [
+        (ConnectionKind::Ollama, "http://127.0.0.1:11434", &own, "m"),
+        (ConnectionKind::OpenaiCompat, "https://api.openai.com/v1", &own, "m & calc"),
+    ] {
+        let (services, id) = with_connection(kind, url);
+        let refused = cloud(&services, &relay, 3, harness, Some("x {model}"), id, model, |_| {}).await;
+        assert!(matches!(refused, Err(AppError::InvalidInput { .. })));
+    }
+    let (services, _) = with_connection(ConnectionKind::OpenaiCompat, "https://api.openai.com/v1");
+    let gone = cloud(&services, &relay, 3, &own, Some("x {model}"), 99, "m", |_| {}).await;
+    assert!(matches!(gone, Err(AppError::NotFound)));
+}
+
+/// The built-in agents run through the shell, from a folder with a space in its name.
+#[test]
+fn a_program_in_a_folder_with_a_space_really_runs() {
+    let temp = TempDir::new();
+    // Not the `\\?\` form the test folder has, which cmd.exe can't run from.
+    let dir = PathBuf::from(aidp_lib::workspace::display_path(temp.path())).join("my agents & co");
+    std::fs::create_dir(&dir).unwrap();
+    let program = dir.join(program_file("codex"));
+    if cfg!(windows) {
+        std::fs::write(&program, "@echo got %*\r\n@echo key=%AIDP_SESSION_KEY%\r\n").unwrap();
+    } else {
+        std::fs::write(&program, "#!/bin/sh\necho \"got $*\"\necho \"key=$AIDP_SESSION_KEY\"\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+    let printed = output_of(temp.path(), cloud_command(Agent::Codex(&program), &on_cloud(Host::Other, None)));
+    assert!(printed.contains("got -c model_provider=aidp"), "{printed}");
+    assert!(printed.contains("vendor/m-1"), "{printed}");
+    assert!(printed.contains("key=session-key"), "{printed}");
 }

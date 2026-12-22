@@ -10,6 +10,7 @@ use crate::gateway::{
 use crate::harness::{CUSTOM_KEY, CustomHarness, check_custom, context, copy_name, is_cloud};
 use crate::local_apps::LocalApp;
 use crate::ollama::{local_num_ctx, valid_model_name, LocalModelView, Ollama};
+use crate::relay::{Host, Upstream};
 use crate::secrets::{key_hint, SecretError, SecretStore};
 use rusqlite::{Connection, OptionalExtension};
 use secrecy::SecretString;
@@ -1174,6 +1175,31 @@ impl Services {
             Err(SecretError::NotFound) => Err(AppError::KeyMissing),
             Err(SecretError::Unavailable(m)) => Err(AppError::Keychain { message: m }),
         }
+    }
+
+    /// Where a coding agent's requests for `model` go, with the connection's key, and
+    /// the model's context window if the provider said (decision 0045).
+    pub fn upstream_for(
+        &self,
+        connection_id: u32,
+        model: &str,
+    ) -> Result<(Upstream, Option<u32>), AppError> {
+        let row = {
+            let db = self.db_conn()?;
+            get_connection(&db, connection_id)?.ok_or(AppError::NotFound)?
+        };
+        if row.kind == ConnectionKind::Ollama {
+            return Err(AppError::InvalidInput {
+                message: "Open an Ollama model from the Ollama panel.".to_string(),
+            });
+        }
+        let upstream = Upstream {
+            kind: row.kind,
+            host: Host::of(&row.base_url),
+            key: self.key_for(&row)?,
+            base_url: row.base_url,
+        };
+        Ok((upstream, self.context_tokens(connection_id, model)))
     }
 
     pub async fn stream(

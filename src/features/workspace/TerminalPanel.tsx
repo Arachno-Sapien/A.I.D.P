@@ -1,6 +1,6 @@
 import { Channel } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { commands, type ServerInfo, type TerminalEvent } from "../../lib/bindings";
+import { commands, type HarnessUse, type ServerInfo, type TerminalEvent } from "../../lib/bindings";
 import { useSettingsStore } from "../settings/store";
 import { THEMES } from "../settings/themes";
 import { appErrorText } from "../chat/appErrorText";
@@ -26,6 +26,29 @@ function useTerminalTheme() {
     s.theme === "cyber" ? THEMES.cyber.vars["--color-accent"] : undefined,
   );
   return { resolved, cursor };
+}
+
+/** 48.2k, 1.3M: short enough for the line above a terminal. */
+function shortCount(n: number): string {
+  if (n < 1000) return String(n);
+  return n < 999_950 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`;
+}
+
+/** Whose key a cloud model's agent is billed to, and what it has used (decision 0045). */
+function UsageLine({ billedTo, used }: { billedTo: string | null; used: HarnessUse | null }) {
+  const [input, cached, output] = [used?.tokensIn ?? 0, used?.tokensCached ?? 0, used?.tokensOut ?? 0];
+  const said = (count: (n: number) => string) =>
+    `${count(input)} tokens in, ${count(cached)} cached, ${count(output)} out.`;
+  return (
+    // No aria-live: it changes with every request.
+    <p
+      className="px-3 py-0.5 text-[11px] text-neutral-400 truncate shrink-0"
+      title={said((n) => n.toLocaleString("en-US"))}
+    >
+      {billedTo !== null && `Billed to your ${billedTo} key: `}
+      {said(shortCount)}
+    </p>
+  );
 }
 
 function shortCommand(command: string): string {
@@ -99,6 +122,8 @@ interface PtyViewProps {
   intro?: string;
   /** A line that stays above the terminal. */
   note?: string;
+  /** Set for a cloud model: its usage shows, and it can pause. */
+  cloud?: { billedTo: string | null };
   /** Starts the program: null once it runs, else why it didn't. */
   open: (cols: number, rows: number, out: Channel<TerminalEvent>) => Promise<string | null>;
 }
@@ -112,13 +137,14 @@ const openShell: PtyViewProps["open"] = async (cols, rows, out) => {
  * A program the user types into. It stays mounted while hidden, so it keeps
  * running; unmounting ends it.
  */
-function PtyView({ id, visible, intro, note, open }: PtyViewProps) {
+function PtyView({ id, visible, intro, note, cloud, open }: PtyViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<MountedTerminal | null>(null);
   // Events from a replaced program (its exit above all) must not reach the screen.
   const channelRef = useRef<Channel<TerminalEvent> | null>(null);
   const [isExited, setIsExited] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [used, setUsed] = useState<HarnessUse | null>(null);
   const { resolved, cursor } = useTerminalTheme();
   // Read at each start; a new render must not restart the program.
   const startRef = useRef({ intro, open });
@@ -133,6 +159,7 @@ function PtyView({ id, visible, intro, note, open }: PtyViewProps) {
     if (!term) return;
     setIsExited(false);
     setError(null);
+    setUsed(null);
     const channel = new Channel<TerminalEvent>();
     channelRef.current = channel;
     channel.onmessage = (ev: TerminalEvent) => {
@@ -142,6 +169,8 @@ function PtyView({ id, visible, intro, note, open }: PtyViewProps) {
       } else if (ev.event === "exit") {
         termRef.current?.write("\r\n[process exited]");
         setIsExited(true);
+      } else if (ev.event === "usage") {
+        setUsed(ev.data);
       }
     };
     const { intro, open } = startRef.current;
@@ -192,6 +221,22 @@ function PtyView({ id, visible, intro, note, open }: PtyViewProps) {
   return (
     <div hidden={!visible} className="flex-1 min-h-0 flex flex-col overflow-hidden bg-neutral-950">
       {note && <p className="px-3 py-0.5 text-[11px] text-neutral-400">{note}</p>}
+      {cloud && <UsageLine billedTo={cloud.billedTo} used={used} />}
+      {used?.paused && !isExited && (
+        <div
+          role="alert"
+          className="self-start mx-2 mt-1 flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-[11px]"
+        >
+          <span>Paused after 1,000,000 new tokens.</span>
+          <button
+            type="button"
+            onClick={() => void commands.harnessContinue(id)}
+            className="underline hover:text-amber-200 cursor-pointer font-medium"
+          >
+            Continue
+          </button>
+        </div>
+      )}
       {error && (
         <div
           role="alert"
@@ -385,8 +430,17 @@ export function TerminalPanel({
               ? "asks for permission itself"
               : "has its own rules and may not ask before it acts"
           }. A.I.D.P's approval cards don't cover it.`}
+          cloud={h.connectionId === null ? undefined : { billedTo: h.billedTo }}
           open={async (cols, rows, out) => {
-            const res = await commands.harnessOpen(h.id, h.harness, h.model, cols, rows, out);
+            const res = await commands.harnessOpen(
+              h.id,
+              h.harness,
+              h.model,
+              h.connectionId,
+              cols,
+              rows,
+              out,
+            );
             return res.status === "error" ? appErrorText(res.error) : null;
           }}
         />

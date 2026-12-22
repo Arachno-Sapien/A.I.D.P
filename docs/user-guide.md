@@ -16,6 +16,7 @@ A guide to using **A.I.D.P** on your computer: connecting AI models, chatting wi
 | --- | --- |
 | Use a free model on my own computer | [Local Models (Ollama)](#local-models-ollama), or [LM Studio, LM Studio Bionic and Jan](#lm-studio-lm-studio-bionic-and-jan) |
 | Use ChatGPT, Claude, Gemini and similar models | [Cloud Models](#cloud-models) |
+| Use my own model in Claude Code, Codex or another coding agent | [Open a model in Claude Code, Codex or OpenCode](#open-a-model-in-claude-code-codex-or-opencode) |
 | Make a model think harder or faster | [Effort](#effort) |
 | Attach a picture, file or PDF | [Chat Screen](#chat-screen) |
 | Let the AI run my tests or check my web page | [Autonomous Agent Tools](#5-autonomous-agent-tools) |
@@ -120,18 +121,27 @@ Effort tells a model that can "think" how hard to think before it answers.
    - Click **"Delete"** to delete a model from disk with inline confirmation.
    - Embedding models (such as `nomic-embed-text`) are listed here so you can delete them, but they can't chat, so they stay out of the model picker.
 
-### Open a local model in Claude Code, Codex or OpenCode
-If one of these coding agents is installed on your computer, you can run it on a downloaded Ollama model instead of its usual cloud model. Its requests then go to the model on your computer (or to Ollama's servers, if you pick an Ollama cloud model). If you have never used that agent before, start it once by itself first: its own first-time setup may ask you to sign in.
+### Open a model in Claude Code, Codex or OpenCode
+If one of these coding agents is installed on your computer, you can run it on a model from A.I.D.P instead of its usual one: a downloaded Ollama model, or a model from a connection you added (a cloud provider, LM Studio, LM Studio Bionic, Jan or a custom endpoint). Its requests then go to that model. If you have never used that agent before, start it once by itself first: its own first-time setup may ask you to sign in.
 
-1. On the **Models** tab, find a downloaded model with the **Tools** label and click **Open in…**. It lists the coding agents found on your computer. Without any, the button isn't there.
+1. On the **Models** tab, click **Open in…** beside a model. A downloaded Ollama model needs the **Tools** label. A model from a connection has the button unless it is known not to use tools. The button lists the coding agents found on your computer. Without any, it isn't there.
 2. Pick one. A.I.D.P opens the Workspace and starts it in a terminal tab of its own, in the open folder. The AI panel closes to make room; **AI** brings it back. With no folder open, it waits until you open one (or click **Cancel**).
 3. Work with it in that tab. Hiding the terminal (the terminal icon at the top, or × at the far right of the tabs) keeps it running; × beside its own tab, opening another folder or quitting A.I.D.P ends it.
 
-- **Use another coding agent:** in **Settings → Coding agents**, give it a name and the command that starts it, with `{model}` where the model's name goes. For Aider that is `aider --model ollama_chat/{model}`. It then shows in **Open in…** too. A.I.D.P sets the usual variables (`OPENAI_BASE_URL`, `OPENAI_API_BASE`, `ANTHROPIC_BASE_URL`, `OLLAMA_HOST`, `OLLAMA_API_BASE`) to Ollama on your computer, so it works with any agent that reads one of them or takes the address in its command. Don't put keys in the command: it is saved as plain text. To change an entry, remove it and add it again.
+- **Use another coding agent:** in **Settings → Coding agents**, give it a name and the command that starts it, with `{model}` where the model's name goes. For Aider that is `aider --model openai/{model}`, which works for Ollama and cloud models. (A command with `ollama_chat/` works with Ollama models only.) It then shows in **Open in…** too. For an Ollama model, A.I.D.P sets the usual variables (`OPENAI_BASE_URL`, `OPENAI_API_BASE`, `ANTHROPIC_BASE_URL`, `OLLAMA_HOST`, `OLLAMA_API_BASE`) to Ollama on your computer. For a model from a connection, it points the OpenAI and Anthropic ones at its own relay (below). So it works with any agent that reads one of them or takes the address in its command. Don't put keys in the command: it is saved as plain text. To change an entry, remove it and add it again.
 - **It has its own rules.** The coding agent asks for permission in its own way, and some, such as Aider, change files without asking. A.I.D.P's approval cards, diffs and secret-file protection don't cover what it does.
-- **Memory:** coding agents need a long context, so A.I.D.P runs the model with 65,536 tokens, which takes more memory and is slower than chatting. To use less, set the model's **Context length** to `32768`. A model that can't hold 32,768 tokens is refused.
-- **The copy:** for this, A.I.D.P adds a copy of the model to Ollama named `aidp-harness:…`. It shares the model's files, so it takes no extra disk space, and deleting the model in A.I.D.P deletes it too. You'll only see it in `ollama list`.
-- **Pick a capable model.** Very small models often lose track in a coding agent. Use the largest one that runs well on your computer.
+- **Memory (Ollama):** coding agents need a long context, so A.I.D.P runs the model with 65,536 tokens, which takes more memory and is slower than chatting. To use less, set the model's **Context length** to `32768`. A model that can't hold 32,768 tokens is refused.
+- **The copy (Ollama):** for this, A.I.D.P adds a copy of the model to Ollama named `aidp-harness:…`. It shares the model's files, so it takes no extra disk space, and deleting the model in A.I.D.P deletes it too. You'll only see it in `ollama list`.
+- **Pick a capable model.** Very small models often lose track in a coding agent. On your own computer, use the largest one that runs well.
+
+**With a cloud model** (or any model from a connection):
+- **Your key stays in A.I.D.P.** The agent gets a temporary key that works for that one tab and model, and stops working when you close the tab. A small relay inside A.I.D.P on your computer adds your real key and sends it only to your provider.
+- **It costs money.** Coding agents send long requests. Claude Code with many plugins or MCP servers can send tens of thousands of tokens with every step.
+- **What you've used:** a line above the terminal counts it, for example "Billed to your OpenAI key: 48.2k tokens in, 31.0k cached, 1.9k out." Hover over it for the exact numbers. A server without a key shows no "Billed to". This is a count, not a price: your provider's own dashboard is the bill.
+- **It pauses.** After 1,000,000 new tokens (cached input isn't counted) you see "Paused after 1,000,000 new tokens." Click **Continue** to allow another million.
+- **Codex and Anthropic:** Codex isn't offered for Anthropic models, because every step would be billed in full. Use Claude Code.
+- **Claude Code with other models:** Anthropic doesn't support Claude Code with models other than Claude. It works, but how well depends on the model.
+- **Some extras may be missing.** When a provider doesn't speak the agent's own format, A.I.D.P translates, and things such as the agent's own web search don't come through.
 
 ---
 
@@ -243,7 +253,7 @@ Open the **Settings** tab in the top navigation:
 - **Keep local models loaded:** Configure how long Ollama models stay in memory after a reply (Ollama default 5 min, 5 min, 30 min, 1 hour, until Free memory, or unload after each reply).
 - **Updates:** Shows the version you run. The app checks GitHub for a new version once, 10 seconds after it starts; turn **Check for updates at start** off to stop that, and use **Check for updates** to check by hand. A new version shows a bar at the top with **Install and restart** and **Later**. Nothing installs until you click Install, and the app asks you to save your files first. Updates are signed, and the app refuses one whose signature doesn't match.
 - **Outside tools (MCP):** Add, test, turn on or off, and remove MCP tool servers (programs or online services, with sign-in), or fill in the **Browser checks** preset. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one. Never put passwords or tokens into commands (they are saved in SQLite as plain text).
-- **Coding agents:** your own coding agents for [Open in…](#open-a-local-model-in-claude-code-codex-or-opencode): add one with a name and its command, or remove it.
+- **Coding agents:** your own coding agents for [Open in…](#open-a-model-in-claude-code-codex-or-opencode): add one with a name and its command, or remove it.
 - **Commands that run without asking:** the commands you chose **Always allow** for, grouped by folder, each with **Remove** and **Any folder**. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one.
 
 ---
@@ -273,6 +283,9 @@ Open the **Settings** tab in the top navigation:
 | **Browser checks gets `ERR_CONNECTION_REFUSED`.** | The page's server isn't running. A server started with an ordinary command stops when that command ends. | Ask the agent to start it with **Start server** (it keeps running in a terminal tab), or start it yourself in the terminal and give the agent its address. |
 | **"codex version … is too old"** in a Codex tab. | Ollama needs a newer Codex to run it on a local model. | Update it with `npm update -g @openai/codex`, then click **Restart** in the tab. |
 | **Claude Code asks how to sign in** in its tab. | It hasn't been set up on this computer yet. | Run `claude` once in a terminal and finish its setup, then use **Open in…** again. |
+| **"A.I.D.P paused this after 1,000,000 new tokens."** in a coding agent's tab. | The tab reached its limit for cloud use. | Check what it has cost on your provider's dashboard. To carry on, click **Continue** above the terminal, then try again in the agent. |
+| **"This tab only runs …"** in a coding agent's tab. | The agent asked for a different model, for example after you changed it inside the agent. | Switch the agent back to the model named in the message. For another model, close the tab and use **Open in…** on that one. |
+| **A coding agent's tab says the provider rejected the key or doesn't know the model.** | The key is invalid or expired, or the model was renamed or removed. | On **Models**, use **Replace key** or **Choose models** on the connection. Then close the tab and use **Open in…** again. |
 | **LM Studio, Bionic or Jan isn't under "Running on this computer".** | The app's local server is off, or it has no chat model yet. | Click **Start** (LM Studio) or **Open Jan** on its **Stopped** card. If there's no card, download a chat model in that app, turn on its local server (see [LM Studio, LM Studio Bionic and Jan](#lm-studio-lm-studio-bionic-and-jan)), then open **Models** again. If you changed its port, add it with **Add a model** and type the address. |
 | **A found server "needs the key set in its server settings".** | You set an API key in that app (for example Jan → Configuration → API Key). | Click **Add** and paste that same key, or clear the key in the app. |
 | **A local model answers with an error at once.** | It's an embedding model, which can't chat. These are left out of the picker automatically, but an older Ollama doesn't say which models embed, so one (such as `nomic-embed-text`) can still show. | Pick a chat model instead, or delete the embedding model on the Ollama panel if you don't need it. |

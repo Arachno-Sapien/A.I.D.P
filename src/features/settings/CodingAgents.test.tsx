@@ -14,7 +14,7 @@ vi.mock("../../lib/bindings", () => ({
 import { commands } from "../../lib/bindings";
 import { CodingAgents } from "./CodingAgents";
 
-const aider = { name: "Aider", command: "aider --model ollama_chat/{model}" };
+const aider = { name: "Aider", command: "aider --model openai/{model}" };
 const list = (data: (typeof aider)[]) =>
   vi.mocked(commands.listCustomHarnesses).mockResolvedValue({ status: "ok", data });
 const fill = (label: string, value: string) =>

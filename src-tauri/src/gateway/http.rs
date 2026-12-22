@@ -22,7 +22,7 @@ struct ErrorMessage {
     message: Option<String>,
 }
 
-fn parse_error_detail(body: &str) -> String {
+pub(crate) fn parse_error_detail(body: &str) -> String {
     let msg = serde_json::from_str::<ErrorEnvelope>(body)
         .ok()
         .and_then(|e| e.error)

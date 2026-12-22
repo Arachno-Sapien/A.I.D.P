@@ -173,7 +173,7 @@ async fn flow(
 }
 
 /// 32 random bytes, as text.
-fn random() -> Result<String, String> {
+pub(crate) fn random() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).map_err(|e| e.to_string())?;
     Ok(BASE64URL.encode(bytes))

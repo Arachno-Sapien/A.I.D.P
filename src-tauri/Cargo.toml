@@ -1,6 +1,6 @@
 [package]
 name = "aidp"
-version = "0.1.0-rc.18"
+version = "0.1.0-rc.19"
 description = "Desktop app for chatting with cloud and local AI models"
 license = "MIT OR Apache-2.0"
 edition = "2024"
@@ -20,7 +20,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# preserve_order: a request the relay has to re-serialise keeps its keys in the agent's
+# order, which a tool schema shows the model. Only the build had it before.
+serde_json = { version = "1", features = ["preserve_order"] }
 tauri-specta = { version = "=2.0.0-rc.26", features = ["typescript"] }
 specta = "=2.0.0-rc.26"
 specta-typescript = "=0.0.13"
@@ -48,6 +50,11 @@ base64 = "0.22"
 trash = "5.3"
 # The secrets of a sign-in (PKCE verifier and state, decision 0039); already in the tree.
 getrandom = "0.4"
+# The relay that gives a coding agent a cloud model (decision 0045): an HTTP/1
+# server on 127.0.0.1. reqwest already brings all three, so the tree gains nothing.
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
