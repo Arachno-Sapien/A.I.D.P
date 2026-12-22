@@ -7,4 +7,4 @@ Tests: gate green on Windows (rust 507, vitest 506).
 Tried: Claude Code 2.1.355 and Codex 0.179.0 through the translation with a local model.
 Problems: Codex 0.122 and later speak only the Responses API. Ollama's small models sometimes print stray tool markup themselves (checked against raw replies: the relay passes it on unchanged). One early test sent a made-up key to api.deepseek.com, now fixed.
 Not checked: real paid providers, OpenCode, Aider, macOS and Linux (CI runs on push). The UI was checked only against a pretend backend, because auto mode didn't allow adding connections to a test profile.
-Next: release as rc.19.
+Released as rc.19 (CI 51115240713, Release 51118032201). Next: the human tries a real provider.
