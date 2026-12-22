@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,10 +15,14 @@ vi.mock("../../lib/bindings", () => ({
   },
 }));
 
-vi.mock("./TerminalPanel", () => ({
-  default: () => <div data-testid="terminal-panel">Terminal Panel</div>,
-  TerminalPanel: () => <div data-testid="terminal-panel">Terminal Panel</div>,
-}));
+vi.mock("./TerminalPanel", () => {
+  const Panel = ({ height }: { height?: number }) => (
+    <div data-testid="terminal-panel" data-height={height}>
+      Terminal Panel
+    </div>
+  );
+  return { default: Panel, TerminalPanel: Panel };
+});
 
 import { useWorkspaceChatStore } from "./chatStore";
 import { useWorkspaceStore } from "./store";
@@ -32,6 +37,9 @@ describe("WorkspaceScreen", () => {
       children: {},
       expanded: {},
       error: null,
+      pendingHarness: null,
+      harnesses: [],
+      harnessTab: null,
     });
     useWorkspaceChatStore.setState({ messages: [] });
   });
@@ -337,5 +345,129 @@ describe("WorkspaceScreen", () => {
       expect(btn.getAttribute("title")).toBeTruthy();
       expect(btn.textContent).toBe("");
     }
+  });
+});
+
+describe("WorkspaceScreen with a coding agent", () => {
+  const folder = { name: "app", path: "/app", isGit: true };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({
+      info: null,
+      recent: [],
+      children: {},
+      expanded: {},
+      error: null,
+      pendingHarness: null,
+      harnesses: [],
+      harnessTab: null,
+    });
+    useWorkspaceChatStore.setState({ messages: [] });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  const launch = () =>
+    act(() => useWorkspaceStore.getState().launchHarness("claudeCode", "qwen3.5:2b"));
+
+  it("says what is waiting for a folder, and can cancel it", () => {
+    render(<WorkspaceScreen />);
+    launch();
+
+    expect(
+      screen.getByText("Open a folder to start Claude Code on qwen3.5:2b."),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(useWorkspaceStore.getState().pendingHarness).toBeNull();
+    expect(screen.queryByText(/Open a folder to start/)).toBeNull();
+  });
+
+  it("starts it once a folder opens", async () => {
+    launch();
+    render(
+      <StrictMode>
+        <WorkspaceScreen />
+      </StrictMode>,
+    );
+    expect(useWorkspaceStore.getState().harnesses).toHaveLength(0);
+
+    act(() => useWorkspaceStore.setState({ info: folder }));
+
+    expect(await screen.findByTestId("terminal-panel")).toBeDefined();
+    expect(useWorkspaceStore.getState().harnesses).toHaveLength(1);
+    expect(useWorkspaceStore.getState().pendingHarness).toBeNull();
+    expect(screen.getByRole("button", { name: "Terminal" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("gives the agent room: no AI panel, a tall terminal", async () => {
+    useWorkspaceStore.setState({ info: folder });
+    render(<WorkspaceScreen />);
+    launch();
+
+    const panel = await screen.findByTestId("terminal-panel");
+    expect(screen.getByTestId("ai-panel").hidden).toBe(true);
+    expect(panel.dataset.height).toBe(String(Math.floor(window.innerHeight * 0.6)));
+  });
+
+  it("never makes a taller terminal shorter", async () => {
+    // 60% of this window is less than the terminal's usual 240.
+    vi.stubGlobal("innerHeight", 300);
+    useWorkspaceStore.setState({ info: folder });
+    render(<WorkspaceScreen />);
+    launch();
+
+    expect((await screen.findByTestId("terminal-panel")).dataset.height).toBe("240");
+    vi.unstubAllGlobals();
+  });
+
+  it("leaves the AI panel while a command waits for approval", () => {
+    useWorkspaceStore.setState({ info: folder });
+    useWorkspaceChatStore.setState({
+      messages: [
+        {
+          id: "a1",
+          role: "assistant",
+          text: "",
+          status: "streaming",
+          parts: [
+            {
+              kind: "step",
+              step: {
+                id: 1,
+                action: { tool: "runCommand", command: "npm test", folder: "." },
+                needsAnswer: true,
+              },
+            },
+          ],
+        },
+      ],
+    });
+    render(<WorkspaceScreen />);
+    launch();
+
+    expect(useWorkspaceStore.getState().harnesses).toHaveLength(1);
+    expect(screen.getByTestId("ai-panel").hidden).toBe(false);
+  });
+
+  it("keeps the terminal panel, hidden, while an agent runs", async () => {
+    useWorkspaceStore.setState({ info: folder });
+    render(<WorkspaceScreen />);
+    launch();
+    const panel = await screen.findByTestId("terminal-panel");
+    const toggle = screen.getByRole("button", { name: "Terminal" });
+
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("terminal-panel")).toBe(panel);
+    expect(panel.closest("[hidden]")).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(panel.closest("[hidden]")).toBeNull();
+
+    // With no agent left, hiding the terminal unmounts it as before.
+    act(() => useWorkspaceStore.setState({ harnesses: [], harnessTab: null }));
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId("terminal-panel")).toBeNull();
   });
 });

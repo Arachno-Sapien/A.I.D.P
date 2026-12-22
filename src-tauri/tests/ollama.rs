@@ -403,3 +403,58 @@ fn effort_support_from_show() {
     assert_eq!(f(&json!({"capabilities":["completion","tools"]}), "qwen3:8b"), Some(No));
     assert_eq!(f(&json!({}), "x"), None);
 }
+
+#[tokio::test]
+async fn create_copy_sends_the_context_and_maps_errors() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/create"))
+        .and(body_json(json!({
+            "model": "aidp-harness:qwen3.5-2b",
+            "from": "qwen3.5:2b",
+            "parameters": {"num_ctx": 65536},
+            "stream": false
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "success"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/create"))
+        .respond_with(ResponseTemplate::new(500).set_body_json(json!({"error": "disk full"})))
+        .mount(&server)
+        .await;
+
+    let ollama = Ollama::new(reqwest::Client::new(), server.uri());
+    ollama
+        .create_copy("qwen3.5:2b", "aidp-harness:qwen3.5-2b", 65536)
+        .await
+        .expect("create");
+    let err = ollama
+        .create_copy("other:1b", "aidp-harness:other-1b", 65536)
+        .await
+        .expect_err("server error");
+    assert!(matches!(err, ProviderError::Provider { .. }), "{err:?}");
+}
+
+#[tokio::test]
+async fn tags_hide_a_harness_copy_but_not_an_orphan() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/tags"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "models": [
+                {"name": "qwen3.5:2b"},
+                {"name": "aidp-harness:qwen3.5-2b"},
+                {"name": "llama3.2:latest"},
+                {"name": "aidp-harness:llama3.2"},
+                {"name": "aidp-harness:removed-7b"}
+            ]
+        })))
+        .mount(&server)
+        .await;
+
+    let ollama = Ollama::new(reqwest::Client::new(), server.uri());
+    let names: Vec<String> = ollama.tags().await.unwrap().into_iter().map(|m| m.name).collect();
+    assert_eq!(names, ["qwen3.5:2b", "llama3.2:latest", "aidp-harness:removed-7b"]);
+}

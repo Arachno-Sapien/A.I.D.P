@@ -13,6 +13,7 @@ export interface TerminalOpts {
 export interface MountedTerminal {
   write(data: string): void;
   fit(): void;
+  focus(): void;
   setTheme(theme: "dark" | "light", cursor?: string): void;
   dispose(): void;
   readonly cols: number;
@@ -88,6 +89,7 @@ export function mountTerminal(
       term.write(data);
     },
     fit: performFit,
+    focus: () => term.focus(),
     setTheme: (theme: "dark" | "light", cursor?: string) => {
       term.options.theme = terminalTheme(theme, cursor);
     },

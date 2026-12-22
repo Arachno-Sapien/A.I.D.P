@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Open a local model in Claude Code, Codex or OpenCode:** **Open in…** on a downloaded Ollama model starts the coding agent on it, in a terminal tab of its own in your project folder. A.I.D.P gives the model the long context these agents need, which Ollama doesn't do by itself on most graphics cards. The agent asks for permission in its own way; A.I.D.P's approval cards don't cover it.
+
+### Fixed
+- **Models screen up to date:** opening it now checks Ollama again, so **Loaded** and **Free memory** show for a model loaded since the app started.
+
 ## [0.1.0-rc.16] - 2026-12-12
 
 ### Changed

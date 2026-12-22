@@ -4,6 +4,7 @@ pub mod commands;
 pub mod connections;
 pub mod db;
 pub mod gateway;
+pub mod harness;
 pub mod history;
 pub mod local_apps;
 pub mod login_path;
@@ -76,6 +77,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::terminal::terminal_write,
         commands::terminal::terminal_resize,
         commands::terminal::terminal_close,
+        commands::terminal::installed_harnesses,
+        commands::terminal::harness_open,
         commands::terminal::server_list,
         commands::terminal::server_attach,
         commands::terminal::server_stop,

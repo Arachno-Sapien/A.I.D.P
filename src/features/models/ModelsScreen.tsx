@@ -13,12 +13,14 @@ export interface ModelsScreenProps {
   onAddClick?: () => void;
   startAdding?: boolean;
   onAddFinished?: () => void;
+  onOpenWorkspace?: () => void;
 }
 
 export function ModelsScreen({
   onAddClick,
   startAdding = false,
   onAddFinished,
+  onOpenWorkspace,
 }: ModelsScreenProps) {
   // Only what this screen shows, so pull progress (LocalPanel's job) doesn't re-render it.
   const { connections, chatModels, loadError } = useModelsStore(
@@ -241,7 +243,7 @@ export function ModelsScreen({
 
           <StoppedApps apps={stopped} onChanged={() => void detect()} />
 
-          <LocalPanel />
+          <LocalPanel onOpenWorkspace={onOpenWorkspace} />
 
           {cloudConnections.length === 0 && !loadError ? (
             <div className="flex-1 flex flex-col items-center justify-center py-12 text-center bg-neutral-900/40 border border-neutral-800 rounded-xl">

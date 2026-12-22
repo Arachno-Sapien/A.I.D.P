@@ -43,7 +43,7 @@ const EXE: &str = "ollama";
 /// The first directory holding `exe`. Relative entries (such as `.` or an
 /// empty one) are skipped: they resolve against the app's working directory,
 /// where a planted binary could be picked up.
-fn first_in(dirs: impl IntoIterator<Item = PathBuf>, exe: &str) -> Option<PathBuf> {
+pub(crate) fn first_in(dirs: impl IntoIterator<Item = PathBuf>, exe: &str) -> Option<PathBuf> {
     dirs.into_iter()
         .filter(|dir| dir.is_absolute())
         .map(|dir| dir.join(exe))

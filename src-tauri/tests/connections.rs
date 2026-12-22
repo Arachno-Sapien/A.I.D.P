@@ -14,7 +14,7 @@ use secrecy::ExposeSecret;
 use serde_json::json;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
-use wiremock::matchers::{header, method, path};
+use wiremock::matchers::{body_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const CANARY: &str = "sk-canary-0123456789abcdef";
@@ -1697,4 +1697,148 @@ async fn sync_writes_local_effort_support() {
     let models = services.chat_models().unwrap();
     let m = models.iter().find(|m| m.model_id == "qwen3:8b").unwrap();
     assert_eq!(m.effort_support, Some(aidp_lib::gateway::EffortSupport::Toggle));
+}
+
+/// A fake Ollama with one model that can hold `max` tokens, and services that
+/// have it listed.
+async fn harness_ollama(max: u32) -> (MockServer, Services) {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/tags"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "models": [{"name": "qwen3.5:2b"}]
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/show"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "capabilities": ["completion", "tools"],
+            "model_info": {"qwen3.context_length": max}
+        })))
+        .mount(&server)
+        .await;
+    let services =
+        create_services(Arc::new(MemoryStore::default())).with_ollama_url(server.uri());
+    services.sync_local_models().await.unwrap();
+    (server, services)
+}
+
+async fn expect_copy(server: &MockServer, num_ctx: u32) {
+    Mock::given(method("POST"))
+        .and(path("/api/create"))
+        .and(body_json(json!({
+            "model": "aidp-harness:qwen3.5-2b",
+            "from": "qwen3.5:2b",
+            "parameters": {"num_ctx": num_ctx},
+            "stream": false
+        })))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status": "success"})))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn a_harness_model_is_a_copy_with_a_big_context() {
+    let (server, services) = harness_ollama(262_144).await;
+    expect_copy(&server, 65_536).await;
+    let copy = services.prepare_harness_model("qwen3.5:2b").await.unwrap();
+    assert_eq!(copy, "aidp-harness:qwen3.5-2b");
+}
+
+#[tokio::test]
+async fn a_harness_copy_uses_a_big_enough_saved_context() {
+    let (server, services) = harness_ollama(262_144).await;
+    services.set_model_context("qwen3.5:2b", 40_000).unwrap();
+    expect_copy(&server, 40_000).await;
+    services.prepare_harness_model("qwen3.5:2b").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_small_model_is_refused_for_a_harness_and_nothing_is_created() {
+    let (server, services) = harness_ollama(8_192).await;
+    Mock::given(method("POST"))
+        .and(path("/api/create"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let err = services.prepare_harness_model("qwen3.5:2b").await.unwrap_err();
+    assert_eq!(
+        err,
+        AppError::InvalidInput {
+            message: "qwen3.5:2b can hold only 8192 tokens. Coding agents need at least 32,768."
+                .to_string()
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_cloud_model_goes_to_a_harness_as_it_is() {
+    let server = MockServer::start().await;
+    let services =
+        create_services(Arc::new(MemoryStore::default())).with_ollama_url(server.uri());
+    let model = services.prepare_harness_model("gpt-oss:120b-cloud").await.unwrap();
+    assert_eq!(model, "gpt-oss:120b-cloud");
+    assert!(server.received_requests().await.unwrap().is_empty());
+    assert!(matches!(
+        services.prepare_harness_model("bad name").await,
+        Err(AppError::InvalidInput { .. })
+    ));
+}
+
+#[tokio::test]
+async fn deleting_a_model_deletes_its_harness_copy() {
+    let server = MockServer::start().await;
+    Mock::given(method("DELETE"))
+        .and(path("/api/delete"))
+        .and(body_json(json!({"model": "qwen3.5:2b"})))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    // No copy is the usual case: its 404 must not fail the delete.
+    Mock::given(method("DELETE"))
+        .and(path("/api/delete"))
+        .and(body_json(json!({"model": "aidp-harness:qwen3.5-2b"})))
+        .respond_with(ResponseTemplate::new(404))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let services =
+        create_services(Arc::new(MemoryStore::default())).with_ollama_url(server.uri());
+    services.delete_local_model("qwen3.5:2b").await.unwrap();
+}
+
+#[tokio::test]
+async fn a_model_loaded_as_its_harness_copy_shows_as_loaded() {
+    let (server, services) = harness_ollama(262_144).await;
+    Mock::given(method("GET"))
+        .and(path("/api/ps"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "models": [{"name": "aidp-harness:qwen3.5-2b"}]
+        })))
+        .mount(&server)
+        .await;
+    let models = services.local_models().await.unwrap();
+    let loaded = models[0].loaded.as_ref().expect("loaded");
+    assert_eq!(loaded.name, "aidp-harness:qwen3.5-2b");
+}
+
+#[tokio::test]
+async fn freeing_a_model_frees_its_harness_copy_too() {
+    let server = MockServer::start().await;
+    for (model, status) in [("qwen3.5:2b", 200), ("aidp-harness:qwen3.5-2b", 404)] {
+        Mock::given(method("POST"))
+            .and(path("/api/chat"))
+            .and(body_json(json!({"model": model, "messages": [], "keep_alive": 0})))
+            .respond_with(ResponseTemplate::new(status))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let services =
+        create_services(Arc::new(MemoryStore::default())).with_ollama_url(server.uri());
+    services.unload_local_model("qwen3.5:2b").await.unwrap();
 }

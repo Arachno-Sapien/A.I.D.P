@@ -120,6 +120,18 @@ Effort tells a model that can "think" how hard to think before it answers.
    - Click **"Delete"** to delete a model from disk with inline confirmation.
    - Embedding models (such as `nomic-embed-text`) are listed here so you can delete them, but they can't chat, so they stay out of the model picker.
 
+### Open a local model in Claude Code, Codex or OpenCode
+If one of these coding agents is installed on your computer, you can run it on a downloaded Ollama model instead of its usual cloud model. Its requests then go to the model on your computer (or to Ollama's servers, if you pick an Ollama cloud model). If you have never used that agent before, start it once by itself first: its own first-time setup may ask you to sign in.
+
+1. On the **Models** tab, find a downloaded model with the **Tools** label and click **Open in…**. It lists the coding agents found on your computer. Without any, the button isn't there.
+2. Pick one. A.I.D.P opens the Workspace and starts it in a terminal tab of its own, in the open folder. The AI panel closes to make room; **AI** brings it back. With no folder open, it waits until you open one (or click **Cancel**).
+3. Work with it in that tab. Hiding the terminal (the terminal icon at the top, or × at the far right of the tabs) keeps it running; × beside its own tab, opening another folder or quitting A.I.D.P ends it.
+
+- **It has its own rules.** The coding agent asks for permission in its own way. A.I.D.P's approval cards, diffs and secret-file protection don't cover what it does.
+- **Memory:** coding agents need a long context, so A.I.D.P runs the model with 65,536 tokens, which takes more memory and is slower than chatting. To use less, set the model's **Context length** to `32768`. A model that can't hold 32,768 tokens is refused.
+- **The copy:** for this, A.I.D.P adds a copy of the model to Ollama named `aidp-harness:…`. It shares the model's files, so it takes no extra disk space, and deleting the model in A.I.D.P deletes it too. You'll only see it in `ollama list`.
+- **Pick a capable model.** Very small models often lose track in a coding agent. Use the largest one that runs well on your computer.
+
 ---
 
 ## 3. Chatting & History
@@ -256,6 +268,8 @@ Open the **Settings** tab in the top navigation:
 | **First Browser checks Test takes a while.** | `npx` is downloading `@playwright/mcp@0.0.85`. | Wait for the first download to finish (120 s start timeout); later starts are quick. |
 | **Browser checks reports a missing browser.** | Playwright's browser isn't installed yet. | Follow the browser install command shown in the error (for example `npx playwright install chromium`), then click **Test** again. |
 | **Browser checks gets `ERR_CONNECTION_REFUSED`.** | The page's server isn't running. A server started with an ordinary command stops when that command ends. | Ask the agent to start it with **Start server** (it keeps running in a terminal tab), or start it yourself in the terminal and give the agent its address. |
+| **"codex version … is too old"** in a Codex tab. | Ollama needs a newer Codex to run it on a local model. | Update it with `npm update -g @openai/codex`, then click **Restart** in the tab. |
+| **Claude Code asks how to sign in** in its tab. | It hasn't been set up on this computer yet. | Run `claude` once in a terminal and finish its setup, then use **Open in…** again. |
 | **LM Studio, Bionic or Jan isn't under "Running on this computer".** | The app's local server is off, or it has no chat model yet. | Click **Start** (LM Studio) or **Open Jan** on its **Stopped** card. If there's no card, download a chat model in that app, turn on its local server (see [LM Studio, LM Studio Bionic and Jan](#lm-studio-lm-studio-bionic-and-jan)), then open **Models** again. If you changed its port, add it with **Add a model** and type the address. |
 | **A found server "needs the key set in its server settings".** | You set an API key in that app (for example Jan → Configuration → API Key). | Click **Add** and paste that same key, or clear the key in the app. |
 | **A local model answers with an error at once.** | It's an embedding model, which can't chat. These are left out of the picker automatically, but an older Ollama doesn't say which models embed, so one (such as `nomic-embed-text`) can still show. | Pick a chat model instead, or delete the embedding model on the Ollama panel if you don't need it. |

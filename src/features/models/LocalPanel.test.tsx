@@ -5,6 +5,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { LocalPanel } from "./LocalPanel";
 import { commands } from "../../lib/bindings";
 import { useModelsStore } from "./store";
+import { useWorkspaceStore } from "../workspace/store";
+
+// Each test sets what Ollama holds itself, so the check on opening must not replace it.
+const realRefreshOllama = useModelsStore.getState().refreshOllama;
+beforeEach(() => {
+  useModelsStore.setState({ refreshOllama: vi.fn().mockResolvedValue(undefined) });
+});
 
 vi.mock("../../lib/bindings", () => ({
   commands: {
@@ -23,6 +30,7 @@ vi.mock("../../lib/bindings", () => ({
     ollamaUnload: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setModelContext: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setModelEffort: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    installedHarnesses: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -363,5 +371,109 @@ describe("LocalPanel errors", () => {
     });
     render(<LocalPanel />);
     expect(screen.getByText("Ollama didn't start. Try starting it from the Start menu.")).toBeDefined();
+  });
+});
+
+describe("LocalPanel Open in…", () => {
+  const model = (name: string, supportsTools: boolean) => ({
+    name,
+    sizeMb: 100,
+    parameterSize: "",
+    quantization: "",
+    supportsTools,
+    contextLength: 262144,
+    numCtx: 8192,
+    loaded: null,
+  });
+  const name = "Open qwen3.5:2b in a coding agent";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({ pendingHarness: null });
+    useModelsStore.setState({
+      ollama: { state: "running", version: "0.5.0" },
+      localModels: [model("qwen3.5:2b", true), model("plain:1b", false)],
+      pull: null,
+      chatModels: [],
+      ollamaError: null,
+    });
+  });
+
+  it("is offered for tool models once a coding agent is installed", async () => {
+    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce(["claudeCode"]);
+    render(<LocalPanel />);
+
+    const button = await screen.findByRole("button", { name });
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    expect(screen.getAllByRole("button", { name: /in a coding agent/ })).toHaveLength(1);
+    expect(commands.installedHarnesses).toHaveBeenCalledTimes(1);
+  });
+
+  it("is absent with no coding agent, or when the look fails", async () => {
+    render(<LocalPanel />);
+    await waitFor(() => expect(commands.installedHarnesses).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    cleanup();
+
+    vi.mocked(commands.installedHarnesses).mockRejectedValueOnce(new Error("no"));
+    render(<LocalPanel />);
+    await waitFor(() => expect(commands.installedHarnesses).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("lists the installed agents, and opens the Workspace for the one chosen", async () => {
+    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce(["claudeCode", "openCode"]);
+    const onOpenWorkspace = vi.fn();
+    render(<LocalPanel onOpenWorkspace={onOpenWorkspace} />);
+
+    fireEvent.click(await screen.findByRole("button", { name }));
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Claude Code",
+      "OpenCode",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "OpenCode" }));
+
+    expect(useWorkspaceStore.getState().pendingHarness).toEqual({
+      harness: "openCode",
+      model: "qwen3.5:2b",
+    });
+    expect(onOpenWorkspace).toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+});
+
+describe("LocalPanel on opening", () => {
+  it("asks Ollama again, keeping what it has meanwhile", async () => {
+    vi.clearAllMocks();
+    const model = {
+      name: "qwen3.5:2b",
+      sizeMb: 100,
+      parameterSize: "",
+      quantization: "",
+      supportsTools: true,
+      contextLength: 262144,
+      numCtx: 8192,
+      loaded: null,
+    };
+    useModelsStore.setState({
+      refreshOllama: realRefreshOllama,
+      ollama: { state: "running", version: "0.5.0" },
+      localModels: [model],
+      pull: null,
+      chatModels: [],
+      ollamaError: null,
+    });
+    vi.mocked(commands.ollamaModels).mockResolvedValueOnce({
+      status: "ok",
+      data: [{ ...model, loaded: { name: model.name, sizeMb: 500, vramMb: 0, expiresAt: "" } }],
+    });
+
+    render(<LocalPanel />);
+    expect(screen.queryByText("Not installed")).toBeNull();
+    expect(screen.getByText("qwen3.5:2b")).toBeDefined();
+
+    expect(await screen.findByRole("button", { name: "Free memory" })).toBeDefined();
+    expect(commands.ollamaStatus).toHaveBeenCalledTimes(1);
   });
 });

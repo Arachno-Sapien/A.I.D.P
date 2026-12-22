@@ -2,10 +2,11 @@ use crate::workspace::WorkspaceError;
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::ipc::Channel;
 
@@ -212,9 +213,44 @@ impl Drop for Terminal {
     }
 }
 
+/// The open terminals by id: the shell is 0, each harness tab has its own.
 #[derive(Default)]
 pub struct TerminalState {
-    pub term: Mutex<Option<Terminal>>,
+    terms: Mutex<HashMap<u32, Terminal>>,
+}
+
+impl TerminalState {
+    fn terms(&self) -> Result<MutexGuard<'_, HashMap<u32, Terminal>>, WorkspaceError> {
+        self.terms.lock().map_err(|_| WorkspaceError::Storage {
+            message: "poisoned terminal lock".into(),
+        })
+    }
+
+    /// Stores `term` under `id`, ending the one that had it.
+    pub fn insert(&self, id: u32, term: Terminal) -> Result<(), WorkspaceError> {
+        // The guard is gone before the old terminal is dropped.
+        let _old = self.terms()?.insert(id, term);
+        Ok(())
+    }
+
+    pub fn write(&self, id: u32, data: &str) -> Result<(), WorkspaceError> {
+        if let Some(term) = self.terms()?.get_mut(&id) {
+            let _ = term.write(data);
+        }
+        Ok(())
+    }
+
+    pub fn resize(&self, id: u32, cols: u16, rows: u16) -> Result<(), WorkspaceError> {
+        if let Some(term) = self.terms()?.get(&id) {
+            let _ = term.resize(cols, rows);
+        }
+        Ok(())
+    }
+
+    pub fn close(&self, id: u32) -> Result<(), WorkspaceError> {
+        let _old = self.terms()?.remove(&id);
+        Ok(())
+    }
 }
 
 #[cfg(test)]

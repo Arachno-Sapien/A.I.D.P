@@ -19,6 +19,7 @@ vi.mock("../../lib/bindings", () => ({
     detectLocalServers: vi.fn(),
     stoppedLocalApps: vi.fn(),
     startLocalApp: vi.fn(),
+    installedHarnesses: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -39,7 +40,11 @@ import { ModelsScreen } from "./ModelsScreen";
 describe("ModelsScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    useModelsStore.setState({ loadError: null });
+    // LocalPanel asks Ollama again when it opens; that is its own test's business.
+    useModelsStore.setState({
+      loadError: null,
+      refreshOllama: vi.fn().mockResolvedValue(undefined),
+    });
     vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
     vi.mocked(commands.stoppedLocalApps).mockResolvedValue({ status: "ok", data: [] });
   });

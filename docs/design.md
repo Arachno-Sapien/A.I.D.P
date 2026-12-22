@@ -164,6 +164,7 @@ Once a model can read files and run commands, a mistake costs more than a leaked
 5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval.
 6. **Secrets stay out of prompts.** Files that look like secrets (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.tfvars`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`) are skipped by `list_files`, `read_file`, and `search`; files containing a private key (a `-----BEGIN ... PRIVATE KEY-----` or `-----BEGIN ... PRIVATE KEY BLOCK-----` block, or a PuTTY key) are skipped by `read_file` and `search`. Neither is ever sent as context unless the user adds it by hand. Paths inside the `.git` folder are refused by every workspace command and tool, because its config can hold credentials and its hooks run code.
 7. **Warn without git.** If the folder isn't a git repository, warn before the first AI edit, because there is no easy undo.
+8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decision 0042) runs in a terminal tab with its own permission prompts, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never passes a flag that skips its prompts, and a model can't start one.
 
 ### Outside tool security
 
@@ -188,6 +189,7 @@ The Rust core talks to Ollama at 127.0.0.1:11434 directly, so there is no CORS s
 | Download | POST /api/pull | Streams progress into a progress bar, with Cancel |
 | Delete | DELETE /api/delete | Asks for confirmation first |
 | Unload | chat request with keep\_alive 0 | The "Free memory" button |
+| Copy for a coding agent | POST /api/create | **Open in…** makes `aidp-harness:<model>` with a 65,536-token context, no extra disk (decision 0042) |
 
 **Connection states the UI must show:** not installed (link to the Ollama download page), installed but stopped (Start button), running with no models (suggest a first download), running and ready.
 
@@ -228,7 +230,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 - Left: file tree for the open folder, with Open folder and a recent-folders list.
 - Centre: editor tabs.
 - Right: AI panel with the model picker, context chips (open file, selection), and the same message list and composer as Chat, attachments included.
-- Bottom (M4): terminal panel.
+- Bottom (M4): terminal panel. A coding agent opened from the Models screen gets its own tab there and keeps running while the panel is hidden (M6, decision 0042).
 - The file tree and the AI panel can be hidden (Files and AI buttons, `Ctrl+B` and `Ctrl+Alt+B`) and resized by dragging the line beside them; they shrink before the editor does, and the AI panel reopens when a command waits for approval (M6).
 - Every AI edit opens a diff over the editor with Accept and Reject.
 - Every command the model wants to run opens an approval prompt showing the command and folder, with Run and Deny.
@@ -246,7 +248,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 **Models**
 
 - Connections list: provider, label, masked key, last test result, Test and Delete buttons.
-- Local panel: Ollama status, downloaded models with size, which ones are loaded in memory, Download / Delete / Free memory.
+- Local panel: Ollama status, downloaded models with size, which ones are loaded in memory, Download / Delete / Free memory. **Open in…** on a model that can use tools starts Claude Code, Codex or OpenCode on it in the Workspace (M6, decision 0042).
 - Local servers (M6, decisions 0034 and 0035): LM Studio, Bionic or Jan running and not yet added shows under **Running on this computer** with Add. One installed with its server off gets a **Stopped** card: Start for LM Studio, Open Jan for Jan.
 - Effort (M6, decision 0033): each model has an Effort select (Default, Low, Medium, High) on the Models screen, for local models too, and beside the model picker. It is turned off for a model that doesn't take it.
 

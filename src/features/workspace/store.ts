@@ -3,6 +3,7 @@ import type { ApplyTarget } from "../chat/store";
 import {
   commands,
   type DirEntry,
+  type Harness,
   type LineEnding,
   type WorkspaceInfo,
 } from "../../lib/bindings";
@@ -49,6 +50,21 @@ export type DirtyPromptAction =
   | { type: "recent"; path: string }
   | null;
 
+export const HARNESS_LABEL: Record<Harness, string> = {
+  claudeCode: "Claude Code",
+  codex: "Codex",
+  openCode: "OpenCode",
+};
+
+/** The tallest the terminal gets: what its drag handle allows. */
+export const maxTerminalHeight = () => Math.floor(window.innerHeight * 0.6);
+
+/** A coding agent to run on a local model (decision 0042). */
+export interface HarnessRequest {
+  harness: Harness;
+  model: string;
+}
+
 export interface WorkspaceStore {
   info: WorkspaceInfo | null;
   recent: string[];
@@ -75,6 +91,12 @@ export interface WorkspaceStore {
   serverTab: number | null;
   /** Bumped when the agent starts or stops a server, so the panel opens and re-lists them. */
   serversVersion: number;
+  /** A coding agent the user chose, waiting for a folder to be open. */
+  pendingHarness: HarnessRequest | null;
+  /** The coding agents running in terminal tabs; `id` is the terminal's (the shell is 0). */
+  harnesses: (HarnessRequest & { id: number })[];
+  /** The one shown in the terminal panel; null shows the shell or a server. */
+  harnessTab: number | null;
   /** What the agent wrote without asking, one entry per file. */
   review: ReviewFile[];
   /** The review file whose diff is shown in place of the editor. */
@@ -124,6 +146,12 @@ export interface WorkspaceStore {
   showServer(id: number): void;
   setServerTab(id: number | null): void;
   refreshServers(): void;
+  launchHarness(harness: Harness, model: string): void;
+  cancelHarness(): void;
+  /** Gives the waiting agent a tab and shows it; does nothing if none is waiting. */
+  startPending(): void;
+  showHarness(id: number): void;
+  closeHarness(id: number): void;
   /** Adds a write the agent made without asking to the review. */
   noteAgentWrite(path: string, before: string | null, after: string): void;
   showReviewDiff(path: string | null): void;
@@ -192,6 +220,8 @@ const lf = (text: string) => text.replace(/\r\n/g, "\n");
 // Saves of one file run one after another: each needs the version the one
 // before it wrote, or it looks like a change on disk.
 const saves = new Map<string, Promise<void>>();
+// Never reused, so a new tab can't take over a closing one's terminal.
+let nextHarnessId = 1;
 // True while an Accept is answering or writing: a second click does nothing.
 let accepting = false;
 
@@ -211,6 +241,8 @@ const folderReset = {
   reviewAtEnd: false,
   runCommands: false,
   serverTab: null,
+  harnesses: [],
+  harnessTab: null,
   review: [],
   reviewDiff: null,
 };
@@ -235,6 +267,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   reviewAtEnd: false,
   runCommands: false,
   serverTab: null,
+  pendingHarness: null,
+  harnesses: [],
+  harnessTab: null,
   review: [],
   reviewDiff: null,
 
@@ -705,9 +740,30 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
 
   setReviewAtEnd: (on) => set({ reviewAtEnd: on }),
   setRunCommands: (on) => set({ runCommands: on }),
-  showServer: (id) => set((s) => ({ serverTab: id, serversVersion: s.serversVersion + 1 })),
-  setServerTab: (id) => set({ serverTab: id }),
+  showServer: (id) =>
+    set((s) => ({ serverTab: id, harnessTab: null, serversVersion: s.serversVersion + 1 })),
+  setServerTab: (id) => set({ serverTab: id, harnessTab: null }),
   refreshServers: () => set((s) => ({ serversVersion: s.serversVersion + 1 })),
+
+  launchHarness: (harness, model) => set({ pendingHarness: { harness, model } }),
+  cancelHarness: () => set({ pendingHarness: null }),
+  startPending: () => {
+    const pending = get().pendingHarness;
+    if (!pending) return;
+    const id = nextHarnessId++;
+    set((s) => ({
+      pendingHarness: null,
+      harnesses: [...s.harnesses, { id, ...pending }],
+      harnessTab: id,
+      serverTab: null,
+    }));
+  },
+  showHarness: (id) => set({ harnessTab: id, serverTab: null }),
+  closeHarness: (id) =>
+    set((s) => ({
+      harnesses: s.harnesses.filter((h) => h.id !== id),
+      harnessTab: s.harnessTab === id ? null : s.harnessTab,
+    })),
 
   noteAgentWrite: (path, before, after) => {
     const review = get().review;

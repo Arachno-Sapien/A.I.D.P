@@ -3,17 +3,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, type ServerInfo, type TerminalEvent } from "../../lib/bindings";
 import { useSettingsStore } from "../settings/store";
 import { THEMES } from "../settings/themes";
-import { useWorkspaceStore } from "./store";
+import { appErrorText } from "../chat/appErrorText";
+import { HARNESS_LABEL, maxTerminalHeight, useWorkspaceStore } from "./store";
 import { mountTerminal, type MountedTerminal } from "./term";
 import { workspaceErrorText } from "./workspaceErrorText";
 
-// Rust keeps one terminal and each open replaces it, so opens and closes must
-// reach it in the order they were made: in dev, StrictMode opens, closes and
-// opens again at once, and a folder change closes then opens.
-let pending: Promise<unknown> = Promise.resolve();
-function inOrder<T>(call: () => Promise<T>): Promise<T> {
+// Each open replaces the terminal with its id, so one id's opens and closes must
+// reach Rust in the order they were made: in dev, StrictMode opens, closes and
+// opens again at once, and a folder change closes then opens. Ids don't wait for
+// each other: a coding agent can take a while to start.
+const queues = new Map<number, Promise<unknown>>();
+function inOrder<T>(id: number, call: () => Promise<T>): Promise<T> {
+  const pending = queues.get(id) ?? Promise.resolve();
   const next = pending.then(call, call);
-  pending = next.catch(() => undefined);
+  queues.set(id, next.catch(() => undefined));
   return next;
 }
 
@@ -27,6 +30,19 @@ function useTerminalTheme() {
 
 function shortCommand(command: string): string {
   return command.length > 30 ? `${command.slice(0, 29)}…` : command;
+}
+
+/**
+ * Fits the terminal when `el` changes size, but not while it is hidden: fitting
+ * a view 0 wide would shrink a running program to a few columns.
+ */
+function fitOnResize(term: MountedTerminal, el: HTMLElement): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  const ro = new ResizeObserver(() => {
+    if (el.clientWidth > 0) term.fit();
+  });
+  ro.observe(el);
+  return () => ro.disconnect();
 }
 
 /** A server the agent started, read-only: its kept output, then what it prints next. */
@@ -63,14 +79,10 @@ function ServerView({ id, onExit }: { id: number; onExit: () => void }) {
     };
     void commands.serverAttach(id, channel);
 
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined" && containerRef.current) {
-      ro = new ResizeObserver(() => term.fit());
-      ro.observe(containerRef.current);
-    }
+    const unwatch = fitOnResize(term, containerRef.current);
     return () => {
       live = false;
-      ro?.disconnect();
+      unwatch();
       term.dispose();
       termRef.current = null;
     };
@@ -79,46 +91,46 @@ function ServerView({ id, onExit }: { id: number; onExit: () => void }) {
   return <div ref={containerRef} className="h-full w-full" />;
 }
 
-export interface TerminalPanelProps {
-  height?: number;
-  onHeightChange?: (height: number) => void;
-  onClose?: () => void;
+interface PtyViewProps {
+  /** The terminal's id in Rust: 0 is the shell. */
+  id: number;
+  visible: boolean;
+  /** A line written before each start; the program may clear it away. */
+  intro?: string;
+  /** A line that stays above the terminal. */
+  note?: string;
+  /** Starts the program: null once it runs, else why it didn't. */
+  open: (cols: number, rows: number, out: Channel<TerminalEvent>) => Promise<string | null>;
 }
 
-export function TerminalPanel({
-  height,
-  onHeightChange,
-  onClose,
-}: TerminalPanelProps) {
+const openShell: PtyViewProps["open"] = async (cols, rows, out) => {
+  const res = await commands.terminalOpen(0, cols, rows, out);
+  return res.status === "error" ? workspaceErrorText(res.error) : null;
+};
+
+/**
+ * A program the user types into. It stays mounted while hidden, so it keeps
+ * running; unmounting ends it.
+ */
+function PtyView({ id, visible, intro, note, open }: PtyViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<MountedTerminal | null>(null);
-  // Events from a replaced shell (its exit above all) must not reach the screen.
+  // Events from a replaced program (its exit above all) must not reach the screen.
   const channelRef = useRef<Channel<TerminalEvent> | null>(null);
   const [isExited, setIsExited] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
-  const [servers, setServers] = useState<ServerInfo[]>([]);
-  const serverTab = useWorkspaceStore((s) => s.serverTab);
-  const serversVersion = useWorkspaceStore((s) => s.serversVersion);
-  const { setServerTab, refreshServers } = useWorkspaceStore.getState();
   const { resolved, cursor } = useTerminalTheme();
+  // Read at each start; a new render must not restart the program.
+  const startRef = useRef({ intro, open });
+  startRef.current = { intro, open };
 
   useEffect(() => {
     termRef.current?.setTheme(resolved, cursor);
   }, [resolved, cursor]);
 
-  useEffect(() => {
-    let live = true;
-    void commands.serverList().then((list) => {
-      if (live) setServers(list);
-    });
-    return () => {
-      live = false;
-    };
-  }, [serversVersion]);
-
-  const startTerminal = useCallback(async () => {
-    if (!termRef.current) return;
+  const start = useCallback(async () => {
+    const term = termRef.current;
+    if (!term) return;
     setIsExited(false);
     setError(null);
     const channel = new Channel<TerminalEvent>();
@@ -132,12 +144,18 @@ export function TerminalPanel({
         setIsExited(true);
       }
     };
-    const { cols, rows } = termRef.current;
-    const res = await inOrder(() => commands.terminalOpen(cols, rows, channel));
-    if (res.status === "error" && channelRef.current === channel) {
-      setError(workspaceErrorText(res.error));
+    const { intro, open } = startRef.current;
+    if (intro) term.write(`${intro}\r\n`);
+    const { cols, rows } = term;
+    const problem = await inOrder(id, () => open(cols, rows, channel));
+    if (channelRef.current !== channel) return;
+    if (problem !== null) {
+      setError(problem);
+    } else if (term.cols !== cols || term.rows !== rows) {
+      // Resized while it was starting, when there was nothing to tell yet.
+      void commands.terminalResize(id, term.cols, term.rows);
     }
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -146,32 +164,87 @@ export function TerminalPanel({
       theme: resolved,
       cursor,
       onInput: (data) => {
-        void commands.terminalWrite(data);
+        void commands.terminalWrite(id, data);
       },
       onResize: (cols, rows) => {
-        void commands.terminalResize(cols, rows);
+        void commands.terminalResize(id, cols, rows);
       },
     });
     termRef.current = term;
 
-    void startTerminal();
-
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => {
-        term.fit();
-      });
-      ro.observe(containerRef.current);
-    }
+    void start();
+    const unwatch = fitOnResize(term, containerRef.current);
 
     return () => {
-      ro?.disconnect();
+      unwatch();
       term.dispose();
       termRef.current = null;
       channelRef.current = null;
-      void inOrder(() => commands.terminalClose());
+      void inOrder(id, () => commands.terminalClose(id));
     };
-  }, [startTerminal]);
+  }, [id, start]);
+
+  // A coding agent's tab is there to be typed into.
+  useEffect(() => {
+    if (visible && id !== 0) termRef.current?.focus();
+  }, [visible, id]);
+
+  return (
+    <div hidden={!visible} className="flex-1 min-h-0 flex flex-col overflow-hidden bg-neutral-950">
+      {note && <p className="px-3 py-0.5 text-[11px] text-neutral-400">{note}</p>}
+      {error && (
+        <div
+          role="alert"
+          className="self-start mx-2 mt-1 text-red-400 bg-red-950/40 px-2 py-0.5 rounded border border-red-800/40 text-[11px]"
+        >
+          {error}
+        </div>
+      )}
+      {isExited && (
+        <div className="self-start mx-2 mt-1 flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-[11px]">
+          <span>Process exited.</span>
+          <button
+            type="button"
+            onClick={() => void start()}
+            className="underline hover:text-amber-200 cursor-pointer font-medium"
+          >
+            Restart
+          </button>
+        </div>
+      )}
+      <div ref={containerRef} className="flex-1 min-h-0 p-2 overflow-hidden" />
+    </div>
+  );
+}
+
+export interface TerminalPanelProps {
+  height?: number;
+  onHeightChange?: (height: number) => void;
+  onClose?: () => void;
+}
+
+export function TerminalPanel({
+  height,
+  onHeightChange,
+  onClose,
+}: TerminalPanelProps) {
+  const [isDragging, setIsDragging] = useState(false);
+  const [servers, setServers] = useState<ServerInfo[]>([]);
+  const serverTab = useWorkspaceStore((s) => s.serverTab);
+  const serversVersion = useWorkspaceStore((s) => s.serversVersion);
+  const harnesses = useWorkspaceStore((s) => s.harnesses);
+  const harnessTab = useWorkspaceStore((s) => s.harnessTab);
+  const { setServerTab, refreshServers, showHarness, closeHarness } = useWorkspaceStore.getState();
+
+  useEffect(() => {
+    let live = true;
+    void commands.serverList().then((list) => {
+      if (live) setServers(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [serversVersion]);
 
   // Resizing via drag handle
   useEffect(() => {
@@ -181,8 +254,7 @@ export function TerminalPanel({
       const windowHeight = window.innerHeight;
       const newHeight = windowHeight - e.clientY;
       const minHeight = 100;
-      const maxHeight = Math.floor(windowHeight * 0.6);
-      const clamped = Math.max(minHeight, Math.min(maxHeight, newHeight));
+      const clamped = Math.max(minHeight, Math.min(maxTerminalHeight(), newHeight));
       onHeightChange?.(clamped);
     };
 
@@ -199,6 +271,8 @@ export function TerminalPanel({
   }, [isDragging, onHeightChange]);
 
   const showing = servers.some((s) => s.id === serverTab) ? serverTab : null;
+  const agent = harnesses.some((h) => h.id === harnessTab) ? harnessTab : null;
+  const shell = showing === null && agent === null;
   const stopServer = async (id: number) => {
     await commands.serverStop(id);
     if (useWorkspaceStore.getState().serverTab === id) setServerTab(null);
@@ -225,9 +299,9 @@ export function TerminalPanel({
             <button
               type="button"
               role="tab"
-              aria-selected={showing === null}
+              aria-selected={shell}
               onClick={() => setServerTab(null)}
-              className={`font-semibold ${tabClass(showing === null)}`}
+              className={`font-semibold ${tabClass(shell)}`}
             >
               Terminal
             </button>
@@ -258,24 +332,32 @@ export function TerminalPanel({
                 </button>
               </span>
             ))}
+            {harnesses.map((h) => {
+              const name = `${HARNESS_LABEL[h.harness]} · ${h.model}`;
+              return (
+                <span key={h.id} className="flex items-center shrink-0">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={agent === h.id}
+                    onClick={() => showHarness(h.id)}
+                    className={tabClass(agent === h.id)}
+                  >
+                    {name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Close ${name}`}
+                    title="Close"
+                    onClick={() => closeHarness(h.id)}
+                    className="px-1 text-neutral-500 hover:text-neutral-200 cursor-pointer"
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
           </div>
-          {error && (
-            <span className="text-red-400 bg-red-950/40 px-2 py-0.5 rounded border border-red-800/40 text-[11px]">
-              {error}
-            </span>
-          )}
-          {isExited && showing === null && (
-            <div className="flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-[11px]">
-              <span>Process exited.</span>
-              <button
-                type="button"
-                onClick={() => void startTerminal()}
-                className="underline hover:text-amber-200 cursor-pointer font-medium"
-              >
-                Restart
-              </button>
-            </div>
-          )}
         </div>
         {onClose && (
           <button
@@ -289,11 +371,21 @@ export function TerminalPanel({
         )}
       </div>
 
-      {/* The shell stays mounted while a server tab is shown, so it keeps running. */}
-      <div
-        ref={containerRef}
-        className={`flex-1 p-2 overflow-hidden bg-neutral-950 ${showing === null ? "" : "hidden"}`}
-      />
+      {/* The shell and the agents stay mounted behind other tabs, so they keep running. */}
+      <PtyView id={0} visible={shell} open={openShell} />
+      {harnesses.map((h) => (
+        <PtyView
+          key={h.id}
+          id={h.id}
+          visible={agent === h.id}
+          intro={`Starting ${HARNESS_LABEL[h.harness]} on ${h.model}…`}
+          note={`${HARNESS_LABEL[h.harness]} asks for permission itself. A.I.D.P's approval cards don't cover it.`}
+          open={async (cols, rows, out) => {
+            const res = await commands.harnessOpen(h.id, h.harness, h.model, cols, rows, out);
+            return res.status === "error" ? appErrorText(res.error) : null;
+          }}
+        />
+      ))}
       {showing !== null && (
         <div className="flex-1 p-2 overflow-hidden bg-neutral-950">
           <ServerView id={showing} onExit={refreshServers} />

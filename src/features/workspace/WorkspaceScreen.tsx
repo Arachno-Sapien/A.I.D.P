@@ -12,7 +12,7 @@ import { FileTree } from "./FileTree";
 import { NewEntry, type Kind } from "./NewEntry";
 import { TreeMenu, type MenuItem } from "./TreeMenu";
 import { Splitter } from "./Splitter";
-import { useWorkspaceStore } from "./store";
+import { HARNESS_LABEL, maxTerminalHeight, useWorkspaceStore } from "./store";
 import { awaitsAnswer } from "./ToolStepView";
 
 const LazyTerminalPanel = React.lazy(() => import("./TerminalPanel"));
@@ -137,6 +137,9 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
     seenServers.current = serversVersion;
     if (useWorkspaceStore.getState().serverTab !== null) setTerminalOpen(true);
   }, [serversVersion]);
+  // A coding agent chosen on the Models screen starts once a folder is open.
+  const pendingHarness = useWorkspaceStore((s) => s.pendingHarness);
+  const hasHarness = useWorkspaceStore((s) => s.harnesses.length > 0);
   const [terminalHeight, setTerminalHeight] = useState<number>(240);
   const [filesOpen, setFilesOpen] = useState(true);
   const [aiOpen, setAiOpen] = useState(true);
@@ -153,6 +156,15 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
   useEffect(() => {
     if (awaiting) setAiOpen(true);
   }, [awaiting]);
+
+  useEffect(() => {
+    if (!info || !pendingHarness) return;
+    setTerminalOpen(true);
+    // A coding agent needs room to work in. A waiting command keeps the AI panel.
+    if (!awaiting) setAiOpen(false);
+    setTerminalHeight((height) => Math.max(height, maxTerminalHeight()));
+    useWorkspaceStore.getState().startPending();
+  }, [info, pendingHarness, awaiting]);
 
   useEffect(() => {
     void loadRecent();
@@ -192,6 +204,18 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
           <p className="text-xs text-neutral-400 mb-6">
             Open a folder to edit code and work with AI in your workspace.
           </p>
+          {pendingHarness && (
+            <div className="mb-4 p-3 rounded-lg border border-neutral-800 bg-neutral-950 text-xs text-neutral-200 flex items-center justify-between gap-3 text-left">
+              <span>{`Open a folder to start ${HARNESS_LABEL[pendingHarness.harness]} on ${pendingHarness.model}.`}</span>
+              <button
+                type="button"
+                onClick={() => useWorkspaceStore.getState().cancelHarness()}
+                className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
           {last && (
             <button
               type="button"
@@ -403,15 +427,18 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
             {proposal || reviewDiff ? <DiffView /> : <EditorPane />}
           </div>
-          {terminalOpen && (
-            <Suspense fallback={<div className="h-60 bg-neutral-950" />}>
-              <LazyTerminalPanel
-                key={info.path}
-                height={terminalHeight}
-                onHeightChange={setTerminalHeight}
-                onClose={() => setTerminalOpen(false)}
-              />
-            </Suspense>
+          {/* Only hidden while a coding agent runs in it: unmounting would end it. */}
+          {(terminalOpen || hasHarness) && (
+            <div hidden={!terminalOpen} className="shrink-0">
+              <Suspense fallback={<div className="h-60 bg-neutral-950" />}>
+                <LazyTerminalPanel
+                  key={info.path}
+                  height={terminalHeight}
+                  onHeightChange={setTerminalHeight}
+                  onClose={() => setTerminalOpen(false)}
+                />
+              </Suspense>
+            </div>
           )}
         </div>
 

@@ -46,10 +46,14 @@ export const commands = {
 	allowCommand: (command: string, anyFolder: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("allow_command", { command, anyFolder })),
 	listAllowedCommands: () => typedError<AllowedCommand[], AppError_Serialize>(__TAURI_INVOKE("list_allowed_commands")),
 	removeAllowedCommand: (folder: string, command: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("remove_allowed_command", { folder, command })),
-	terminalOpen: (cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_open", { cols, rows, onEvent })),
-	terminalWrite: (data: string) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_write", { data })),
-	terminalResize: (cols: number, rows: number) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_resize", { cols, rows })),
-	terminalClose: () => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_close")),
+	terminalOpen: (id: number, cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_open", { id, cols, rows, onEvent })),
+	terminalWrite: (id: number, data: string) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_write", { id, data })),
+	terminalResize: (id: number, cols: number, rows: number) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_resize", { id, cols, rows })),
+	terminalClose: (id: number) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_close", { id })),
+	/**  The coding agents found on this computer (decision 0042). */
+	installedHarnesses: () => __TAURI_INVOKE<Harness[]>("installed_harnesses"),
+	/**  Starts `harness` on the local model `model` in terminal `id`, in the open folder. */
+	harnessOpen: (id: number, harness: Harness, model: string, cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("harness_open", { id, harness, model, cols, rows, onEvent })),
 	/**  The servers the agent started (decision 0030), for the terminal tabs. */
 	serverList: () => __TAURI_INVOKE<ServerInfo[]>("server_list"),
 	/**  Shows a server in a tab: its kept output, then what it prints next. */
@@ -341,6 +345,8 @@ export type FileContent = {
 	hasBom: boolean,
 	isSecret: boolean,
 };
+
+export type Harness = "claudeCode" | "codex" | "openCode";
 
 /**
  *  An image attached to one message, as base64 (decision 0019), or returned by an

@@ -923,3 +923,93 @@ describe("useWorkspaceStore", () => {
   });
 });
 
+
+describe("harness tabs", () => {
+  const harnessIds = () => useWorkspaceStore.getState().harnesses.map((h) => h.id);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({
+      info: null,
+      tabs: [],
+      pendingHarness: null,
+      harnesses: [],
+      harnessTab: null,
+      serverTab: null,
+    });
+  });
+
+  it("waits for a folder, then starts once in a tab of its own", async () => {
+    useWorkspaceStore.getState().launchHarness("claudeCode", "qwen3.5:2b");
+    vi.mocked(commands.openFolder).mockResolvedValue({
+      status: "ok",
+      data: { name: "app", path: "/app", isGit: true },
+    });
+    await useWorkspaceStore.getState().forceOpenFolder();
+    // Another folder's reset doesn't drop what is waiting for one.
+    expect(useWorkspaceStore.getState().pendingHarness).toEqual({
+      harness: "claudeCode",
+      model: "qwen3.5:2b",
+    });
+
+    useWorkspaceStore.setState({ serverTab: 3 });
+    useWorkspaceStore.getState().startPending();
+    useWorkspaceStore.getState().startPending();
+    const s = useWorkspaceStore.getState();
+    expect(s.harnesses).toEqual([
+      { id: expect.any(Number), harness: "claudeCode", model: "qwen3.5:2b" },
+    ]);
+    expect(s.harnesses[0]!.id).toBeGreaterThan(0);
+    expect(s.harnessTab).toBe(s.harnesses[0]!.id);
+    expect(s.serverTab).toBeNull();
+    expect(s.pendingHarness).toBeNull();
+  });
+
+  it("cancels what is waiting", () => {
+    useWorkspaceStore.getState().launchHarness("codex", "m");
+    useWorkspaceStore.getState().cancelHarness();
+    useWorkspaceStore.getState().startPending();
+    expect(harnessIds()).toEqual([]);
+  });
+
+  it("never selects a server tab and a harness tab together", () => {
+    const { launchHarness, startPending, showHarness, setServerTab, showServer } =
+      useWorkspaceStore.getState();
+    launchHarness("codex", "m");
+    startPending();
+    const [id] = harnessIds();
+
+    setServerTab(3);
+    expect(useWorkspaceStore.getState().harnessTab).toBeNull();
+    showHarness(id!);
+    expect(useWorkspaceStore.getState().serverTab).toBeNull();
+    showServer(4);
+    expect(useWorkspaceStore.getState().harnessTab).toBeNull();
+    expect(useWorkspaceStore.getState().serverTab).toBe(4);
+  });
+
+  it("closes one session, going back to the shell if it was showing", () => {
+    const { launchHarness, startPending, showHarness, closeHarness } = useWorkspaceStore.getState();
+    launchHarness("codex", "a");
+    startPending();
+    launchHarness("openCode", "b");
+    startPending();
+    const [first, second] = harnessIds();
+    expect(second).not.toBe(first);
+
+    showHarness(first!);
+    closeHarness(second!);
+    expect(useWorkspaceStore.getState().harnessTab).toBe(first);
+    closeHarness(first!);
+    expect(useWorkspaceStore.getState().harnessTab).toBeNull();
+    expect(harnessIds()).toEqual([]);
+  });
+
+  it("drops the sessions when the folder closes", async () => {
+    useWorkspaceStore.getState().launchHarness("codex", "m");
+    useWorkspaceStore.getState().startPending();
+    await useWorkspaceStore.getState().forceCloseFolder();
+    expect(harnessIds()).toEqual([]);
+    expect(useWorkspaceStore.getState().harnessTab).toBeNull();
+  });
+});

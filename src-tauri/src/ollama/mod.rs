@@ -3,10 +3,12 @@ pub mod service;
 
 use crate::gateway::http::{map_http_error, map_reqwest_error, read_json_lines, Step, LIST_TIMEOUT};
 use crate::gateway::{EffortSupport, ProviderError};
+use crate::harness::copy_name;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use specta::Type;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::time::Duration;
 use tauri::ipc::Channel;
 use tokio_util::sync::CancellationToken;
 
@@ -14,6 +16,8 @@ pub const OLLAMA_URL: &str = "http://127.0.0.1:11434";
 pub const OLLAMA_DOWNLOAD_URL: &str = "https://ollama.com/download";
 /// The context length a local model gets until the user sets one (plan D5).
 pub const DEFAULT_NUM_CTX: u32 = 8192;
+/// Longer than a list call: Ollama writes a new model, and may be busy loading one.
+const CREATE_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The context length a local model runs with: the user's choice, else the
 /// default capped at the model's maximum.
@@ -236,7 +240,42 @@ impl Ollama {
             }
         }
 
+        // A model's harness copy is part of it, not a model of its own. A copy
+        // whose model is gone stays listed, so it can be deleted.
+        let copies: HashSet<String> = models.iter().map(|m| copy_name(&m.name)).collect();
+        models.retain(|m| !copies.contains(&m.name));
+
         Ok(models)
+    }
+
+    /// Makes `name`: the model `from` with a context of `num_ctx` tokens. It shares
+    /// the model's weights, so it is quick and takes no disk space.
+    pub async fn create_copy(
+        &self,
+        from: &str,
+        name: &str,
+        num_ctx: u32,
+    ) -> Result<(), ProviderError> {
+        let url = format!("{}/api/create", self.base);
+        let resp = self
+            .client
+            .post(&url)
+            .json(&json!({
+                "model": name,
+                "from": from,
+                "parameters": { "num_ctx": num_ctx },
+                "stream": false
+            }))
+            .timeout(CREATE_TIMEOUT)
+            .send()
+            .await
+            .map_err(map_reqwest_error)?;
+
+        if !resp.status().is_success() {
+            return Err(map_resp_error(resp).await);
+        }
+
+        Ok(())
     }
 
     pub async fn show(&self, name: &str) -> Result<ModelDetails, ProviderError> {

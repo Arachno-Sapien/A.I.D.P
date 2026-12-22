@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { commands, type Harness } from "../../lib/bindings";
+import { TreeMenu } from "../workspace/TreeMenu";
+import { HARNESS_LABEL, useWorkspaceStore } from "../workspace/store";
 import { EffortSelect } from "./EffortSelect";
 import { useModelsStore } from "./store";
 
@@ -11,7 +15,12 @@ const SUGGESTIONS = [
 
 const CONTEXT_OPTIONS = [2048, 4096, 8192, 16384, 32768];
 
-export function LocalPanel() {
+export interface LocalPanelProps {
+  /** Shows the Workspace screen, where a coding agent opens. */
+  onOpenWorkspace?: () => void;
+}
+
+export function LocalPanel({ onOpenWorkspace }: LocalPanelProps) {
   const {
     ollama,
     localModels,
@@ -34,6 +43,19 @@ export function LocalPanel() {
   const [confirmDeleteName, setConfirmDeleteName] = useState<string | null>(
     null,
   );
+
+  const [harnesses, setHarnesses] = useState<Harness[]>([]);
+  const [menu, setMenu] = useState<{ model: string; x: number; y: number } | null>(null);
+  const running = ollama?.state === "running";
+  // Opening this page asks again: an agent or a chat may have loaded a model since.
+  useEffect(() => {
+    void useModelsStore.getState().refreshOllama();
+  }, []);
+  useEffect(() => {
+    if (!running) return;
+    // With none found, or the look failing, there is simply no button.
+    void commands.installedHarnesses().then(setHarnesses, () => setHarnesses([]));
+  }, [running]);
 
   const errorLine = ollamaError ? (
     <p role="alert" className="text-xs text-red-400">
@@ -221,6 +243,24 @@ export function LocalPanel() {
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {m.supportsTools && harnesses.length > 0 && (
+                        <button
+                          type="button"
+                          aria-haspopup="menu"
+                          aria-expanded={menu?.model === m.name}
+                          aria-label={`Open ${m.name} in a coding agent`}
+                          onClick={(e) => {
+                            // The menu gives focus back to this; not every WebView focuses on click.
+                            e.currentTarget.focus();
+                            const box = e.currentTarget.getBoundingClientRect();
+                            setMenu({ model: m.name, x: box.left, y: box.bottom + 4 });
+                          }}
+                          className="px-2 py-0.5 rounded bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white text-xs transition-colors cursor-pointer"
+                        >
+                          Open in…
+                        </button>
+                      )}
+
                       {m.loaded && (
                         <div className="flex items-center gap-1.5">
                           <span className="text-[11px] text-emerald-400">
@@ -380,6 +420,24 @@ export function LocalPanel() {
           </button>
         </div>
       </div>
+
+      {menu &&
+        createPortal(
+          <TreeMenu
+            x={menu.x}
+            y={menu.y}
+            label={`Open ${menu.model} in`}
+            items={harnesses.map((harness) => ({
+              label: HARNESS_LABEL[harness],
+              onSelect: () => {
+                useWorkspaceStore.getState().launchHarness(harness, menu.model);
+                onOpenWorkspace?.();
+              },
+            }))}
+            onClose={() => setMenu(null)}
+          />,
+          document.body,
+        )}
     </div>
   );
 }

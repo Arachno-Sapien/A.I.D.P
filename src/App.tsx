@@ -162,6 +162,7 @@ function App() {
           <ModelsScreen
             startAdding={startAdding}
             onAddFinished={() => setStartAdding(false)}
+            onOpenWorkspace={() => handleSelectScreen("workspace")}
           />
         )}
         {screen === "settings" && <SettingsScreen />}

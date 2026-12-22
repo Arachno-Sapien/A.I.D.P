@@ -128,31 +128,51 @@ describe("generated IPC bindings", () => {
     });
   });
 
-  it("terminalOpen sends cols, rows, and onEvent", async () => {
+  it("terminalOpen sends id, cols, rows, and onEvent", async () => {
     const channel = new Channel();
-    await commands.terminalOpen(80, 24, channel as any);
+    await commands.terminalOpen(0, 80, 24, channel as any);
     expect(invoke).toHaveBeenCalledWith("terminal_open", {
+      id: 0,
       cols: 80,
       rows: 24,
       onEvent: channel,
     });
   });
 
-  it("terminalWrite sends data", async () => {
-    await commands.terminalWrite("ls\n");
-    expect(invoke).toHaveBeenCalledWith("terminal_write", { data: "ls\n" });
+  it("terminalWrite sends id and data", async () => {
+    await commands.terminalWrite(0, "ls\n");
+    expect(invoke).toHaveBeenCalledWith("terminal_write", { id: 0, data: "ls\n" });
   });
 
-  it("terminalResize sends cols and rows", async () => {
-    await commands.terminalResize(100, 30);
+  it("terminalResize sends id, cols and rows", async () => {
+    await commands.terminalResize(1, 100, 30);
     expect(invoke).toHaveBeenCalledWith("terminal_resize", {
+      id: 1,
       cols: 100,
       rows: 30,
     });
   });
 
-  it("terminalClose calls terminal_close", async () => {
-    await commands.terminalClose();
-    expect(invoke).toHaveBeenCalledWith("terminal_close");
+  it("terminalClose sends the id", async () => {
+    await commands.terminalClose(1);
+    expect(invoke).toHaveBeenCalledWith("terminal_close", { id: 1 });
+  });
+
+  it("installedHarnesses calls installed_harnesses", async () => {
+    await commands.installedHarnesses();
+    expect(invoke).toHaveBeenCalledWith("installed_harnesses");
+  });
+
+  it("harnessOpen sends the terminal, harness, model and size", async () => {
+    const channel = new Channel();
+    await commands.harnessOpen(1, "claudeCode", "m", 80, 24, channel as any);
+    expect(invoke).toHaveBeenCalledWith("harness_open", {
+      id: 1,
+      harness: "claudeCode",
+      model: "m",
+      cols: 80,
+      rows: 24,
+      onEvent: channel,
+    });
   });
 });

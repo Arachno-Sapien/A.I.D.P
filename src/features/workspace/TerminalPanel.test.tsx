@@ -16,6 +16,7 @@ let mockTermOnResize: ((cols: number, rows: number) => void) | null = null;
 const mockTermWrite = vi.fn();
 const mockTermFit = vi.fn();
 const mockTermDispose = vi.fn();
+const mockTermFocus = vi.fn();
 
 vi.mock("./term", () => ({
   mountTerminal: vi.fn().mockImplementation((_el, opts) => {
@@ -25,6 +26,7 @@ vi.mock("./term", () => ({
       write: mockTermWrite,
       fit: mockTermFit,
       dispose: mockTermDispose,
+      focus: mockTermFocus,
       cols: 80,
       rows: 24,
     };
@@ -49,6 +51,7 @@ vi.mock("../../lib/bindings", () => ({
     terminalWrite: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     terminalResize: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     terminalClose: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    harnessOpen: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     serverList: vi.fn().mockResolvedValue([]),
     serverAttach: vi.fn().mockResolvedValue(true),
     serverStop: vi.fn().mockResolvedValue(true),
@@ -61,6 +64,8 @@ import { useWorkspaceStore } from "./store";
 
 afterEach(() => {
   cleanup();
+  useWorkspaceStore.setState({ harnesses: [], harnessTab: null, serverTab: null });
+  vi.unstubAllGlobals();
 });
 
 describe("TerminalPanel", () => {
@@ -77,6 +82,7 @@ describe("TerminalPanel", () => {
 
     await waitFor(() =>
       expect(commands.terminalOpen).toHaveBeenCalledWith(
+        0,
         80,
         24,
         expect.anything(),
@@ -95,7 +101,7 @@ describe("TerminalPanel", () => {
 
     expect(mockTermOnInput).not.toBeNull();
     mockTermOnInput?.("ls\r");
-    expect(commands.terminalWrite).toHaveBeenCalledWith("ls\r");
+    expect(commands.terminalWrite).toHaveBeenCalledWith(0, "ls\r");
   });
 
   it("closes on unmount", async () => {
@@ -194,7 +200,7 @@ describe("TerminalPanel", () => {
     expect(mockTermOnResize).not.toBeNull();
     mockTermOnResize?.(120, 40);
 
-    expect(commands.terminalResize).toHaveBeenCalledWith(120, 40);
+    expect(commands.terminalResize).toHaveBeenCalledWith(0, 120, 40);
   });
 
   it("shows error when terminalOpen fails", async () => {
@@ -242,3 +248,196 @@ describe("TerminalPanel server tabs", () => {
   });
 });
 
+
+describe("TerminalPanel harness tabs", () => {
+  const label = "Claude Code · qwen3.5:2b";
+  const intro = "Starting Claude Code on qwen3.5:2b…\r\n";
+  const note =
+    "Claude Code asks for permission itself. A.I.D.P's approval cards don't cover it.";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    channels.length = 0;
+    vi.mocked(commands.serverList).mockResolvedValue([]);
+    useWorkspaceStore.setState({
+      harnesses: [{ id: 7, harness: "claudeCode", model: "qwen3.5:2b" }],
+      harnessTab: 7,
+      serverTab: null,
+    });
+  });
+
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  it("says what it is starting, then opens it with its id, model and size", async () => {
+    render(<TerminalPanel />);
+
+    await waitFor(() =>
+      expect(commands.harnessOpen).toHaveBeenCalledWith(
+        7,
+        "claudeCode",
+        "qwen3.5:2b",
+        80,
+        24,
+        expect.anything(),
+      ),
+    );
+    expect(mockTermWrite).toHaveBeenCalledWith(intro);
+    expect(mockTermWrite.mock.invocationCallOrder[0]!).toBeLessThan(
+      vi.mocked(commands.harnessOpen).mock.invocationCallOrder[0]!,
+    );
+    expect(tab(label).getAttribute("aria-selected")).toBe("true");
+    expect(tab("Terminal").getAttribute("aria-selected")).toBe("false");
+    expect(mockTermFocus).toHaveBeenCalled();
+  });
+
+  it("keeps saying who asks for permission, outside the terminal", async () => {
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+
+    // The agent clears its screen; this line isn't on it.
+    expect(screen.getAllByText(note)).toHaveLength(1);
+    expect(screen.getByText(note).closest("[hidden]")).toBeNull();
+    act(() => channels[channels.length - 1].onmessage({ event: "exit" }));
+    expect(screen.getByText(note)).toBeDefined();
+
+    fireEvent.click(tab("Terminal"));
+    expect(screen.getByText(note).closest("[hidden]")).not.toBeNull();
+  });
+
+  it("is hidden, not unmounted, behind the shell", async () => {
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+
+    fireEvent.click(tab("Terminal"));
+    expect(tab("Terminal").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(tab(label));
+    expect(useWorkspaceStore.getState().harnessTab).toBe(7);
+
+    expect(commands.harnessOpen).toHaveBeenCalledTimes(1);
+    expect(commands.terminalClose).not.toHaveBeenCalled();
+    expect(mockTermDispose).not.toHaveBeenCalled();
+  });
+
+  it("closes only that session with its ×", async () => {
+    render(<TerminalPanel />);
+    await waitFor(() => expect(commands.harnessOpen).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: `Close ${label}` }));
+
+    await waitFor(() => expect(commands.terminalClose).toHaveBeenCalledWith(7));
+    expect(commands.terminalClose).toHaveBeenCalledTimes(1);
+    expect(mockTermDispose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("tab", { name: label })).toBeNull();
+    expect(tab("Terminal").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("closes a session that is still starting after it has started, without holding up the shell", async () => {
+    const log: string[] = [];
+    let finish = () => {};
+    vi.mocked(commands.harnessOpen).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          log.push("open");
+          finish = () => {
+            log.push("opened");
+            resolve({ status: "ok", data: null });
+          };
+        }),
+    );
+    vi.mocked(commands.terminalClose).mockImplementation(async (id) => {
+      log.push(`close ${id}`);
+      return { status: "ok", data: null };
+    });
+
+    await act(async () => {
+      render(<TerminalPanel />);
+    });
+    // The shell opened while the harness is still starting.
+    expect(commands.terminalOpen).toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: `Close ${label}` }));
+    });
+    expect(log).toEqual(["open"]);
+    await act(async () => {
+      finish();
+    });
+    expect(log).toEqual(["open", "opened", "close 7"]);
+    vi.mocked(commands.terminalClose).mockResolvedValue({ status: "ok", data: null });
+  });
+
+  it("shows why it failed, in its own tab only", async () => {
+    vi.mocked(commands.harnessOpen).mockResolvedValueOnce({
+      status: "error",
+      error: { kind: "invalidInput", message: "m can hold only 8192 tokens." },
+    });
+    render(<TerminalPanel />);
+
+    expect(await screen.findByRole("alert")).toHaveProperty(
+      "textContent",
+      "m can hold only 8192 tokens.",
+    );
+    fireEvent.click(tab("Terminal"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("is not fitted while hidden", async () => {
+    const seen: (() => void)[] = [];
+    const widths = new Map<Element, number>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private run: () => void) {}
+        observe(el: Element) {
+          Object.defineProperty(el, "clientWidth", { get: () => widths.get(el) ?? 0 });
+          seen.push(() => {
+            widths.set(el, 500);
+            this.run();
+          });
+          this.run();
+        }
+        disconnect() {}
+      },
+    );
+    render(<TerminalPanel />);
+
+    expect(mockTermFit).not.toHaveBeenCalled();
+    act(() => seen[0]!());
+    expect(mockTermFit).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a program that started late the size it is now", async () => {
+    const size = { cols: 80, rows: 24 };
+    const { mountTerminal } = await import("./term");
+    useWorkspaceStore.setState({ harnesses: [], harnessTab: null });
+    vi.mocked(mountTerminal).mockImplementationOnce(
+      () =>
+        ({
+          write: mockTermWrite,
+          fit: mockTermFit,
+          focus: mockTermFocus,
+          dispose: mockTermDispose,
+          get cols() {
+            return size.cols;
+          },
+          get rows() {
+            return size.rows;
+          },
+        }) as never,
+    );
+    let finish = () => {};
+    vi.mocked(commands.terminalOpen).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ status: "ok", data: null });
+        }),
+    );
+    await act(async () => {
+      render(<TerminalPanel />);
+    });
+    size.cols = 120;
+    await act(async () => {
+      finish();
+    });
+    expect(commands.terminalResize).toHaveBeenCalledWith(0, 120, 24);
+  });
+});

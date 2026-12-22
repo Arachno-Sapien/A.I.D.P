@@ -7,6 +7,7 @@ use crate::gateway::{
     provider, ChatEvent, ChatMessage, ChatRequest, ConnectionKind, Effort, EffortSupport, ImageInput, LocalOptions,
     ModelInfo, ModelProvider, ProviderError, Usage,
 };
+use crate::harness::{context, copy_name, is_cloud};
 use crate::local_apps::LocalApp;
 use crate::ollama::{local_num_ctx, valid_model_name, LocalModelView, Ollama};
 use crate::secrets::{key_hint, SecretError, SecretStore};
@@ -1004,10 +1005,44 @@ impl Services {
         Ok(())
     }
 
+    /// The model a harness should run (decision 0042): a cloud model as it is,
+    /// a local one as its copy with a big enough context, made now.
+    pub async fn prepare_harness_model(&self, name: &str) -> Result<String, AppError> {
+        check_model_name(name)?;
+        if is_cloud(name) {
+            return Ok(name.to_string());
+        }
+        let ollama = self.ollama();
+        let max = ollama.show(name).await?.context_length;
+        let ollama_id = self.ensure_ollama_connection()?;
+        let set: Option<u32> = self
+            .db_conn()?
+            .query_row(
+                "SELECT num_ctx FROM models WHERE connection_id = ?1 AND model_id = ?2",
+                rusqlite::params![ollama_id, name],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten();
+        let Some(num_ctx) = context(set, max) else {
+            return Err(AppError::InvalidInput {
+                message: format!(
+                    "{name} can hold only {} tokens. Coding agents need at least 32,768.",
+                    max.unwrap_or_default()
+                ),
+            });
+        };
+        let copy = copy_name(name);
+        ollama.create_copy(name, &copy, num_ctx).await?;
+        Ok(copy)
+    }
+
     /// Deletes a downloaded model, then resyncs the picker.
     pub async fn delete_local_model(&self, name: &str) -> Result<(), AppError> {
         check_model_name(name)?;
         self.ollama().delete(name).await?;
+        // Its harness copy goes too. Usually there is none, so an error says nothing.
+        let _ = self.ollama().delete(&copy_name(name)).await;
         let _ = self.sync_local_models().await;
         Ok(())
     }
@@ -1016,6 +1051,8 @@ impl Services {
     pub async fn unload_local_model(&self, name: &str) -> Result<(), AppError> {
         check_model_name(name)?;
         self.ollama().unload(name).await?;
+        // Its harness copy is freed too. Usually there is none, so an error says nothing.
+        let _ = self.ollama().unload(&copy_name(name)).await;
         Ok(())
     }
 
@@ -1056,7 +1093,12 @@ impl Services {
 
         let mut result = Vec::with_capacity(tags.len());
         for tag in tags {
-            let loaded_entry = loaded.iter().find(|l| l.name == tag.name).cloned();
+            // A harness holds the model under its copy's name.
+            let copy = copy_name(&tag.name);
+            let loaded_entry = loaded
+                .iter()
+                .find(|l| l.name == tag.name || l.name == copy)
+                .cloned();
             let db_info = rows.iter().find(|r| r.model_id == tag.name);
             let (supports_tools, context_length, num_ctx) = match db_info {
                 Some(r) => (

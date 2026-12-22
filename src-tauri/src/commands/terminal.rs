@@ -1,3 +1,6 @@
+use crate::connections::{AppError, Services};
+use crate::harness::{self, Harness};
+use crate::ollama::process;
 use crate::tools::pty::{default_shell, Terminal, TerminalEvent, TerminalState};
 use crate::workspace::{WorkspaceError, WorkspaceState};
 use tauri::ipc::Channel;
@@ -8,6 +11,7 @@ use tauri::State;
 pub async fn terminal_open(
     workspace: State<'_, WorkspaceState>,
     terminal: State<'_, TerminalState>,
+    id: u32,
     cols: u16,
     rows: u16,
     on_event: Channel<TerminalEvent>,
@@ -15,67 +19,83 @@ pub async fn terminal_open(
     let root = workspace.root()?;
     let shell = default_shell();
     let term = Terminal::start(&root, shell, cols, rows, on_event)?;
-
-    let mut lock = terminal
-        .term
-        .lock()
-        .map_err(|_| WorkspaceError::Storage {
-            message: "poisoned terminal lock".into(),
-        })?;
-    *lock = Some(term);
-    Ok(())
+    terminal.insert(id, term)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn terminal_write(
     terminal: State<'_, TerminalState>,
+    id: u32,
     data: String,
 ) -> Result<(), WorkspaceError> {
-    let mut lock = terminal
-        .term
-        .lock()
-        .map_err(|_| WorkspaceError::Storage {
-            message: "poisoned terminal lock".into(),
-        })?;
-    if let Some(term) = lock.as_mut() {
-        let _ = term.write(&data);
-    }
-    Ok(())
+    terminal.write(id, &data)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn terminal_resize(
     terminal: State<'_, TerminalState>,
+    id: u32,
     cols: u16,
     rows: u16,
 ) -> Result<(), WorkspaceError> {
-    let lock = terminal
-        .term
-        .lock()
-        .map_err(|_| WorkspaceError::Storage {
-            message: "poisoned terminal lock".into(),
-        })?;
-    if let Some(term) = lock.as_ref() {
-        let _ = term.resize(cols, rows);
-    }
-    Ok(())
+    terminal.resize(id, cols, rows)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn terminal_close(
     terminal: State<'_, TerminalState>,
+    id: u32,
 ) -> Result<(), WorkspaceError> {
-    let mut lock = terminal
-        .term
-        .lock()
-        .map_err(|_| WorkspaceError::Storage {
-            message: "poisoned terminal lock".into(),
-        })?;
-    *lock = None;
-    Ok(())
+    terminal.close(id)
+}
+
+/// The coding agents found on this computer (decision 0042).
+#[tauri::command]
+#[specta::specta]
+pub async fn installed_harnesses() -> Vec<Harness> {
+    harness::installed()
+}
+
+/// Starts `harness` on the local model `model` in terminal `id`, in the open folder.
+#[tauri::command]
+#[specta::specta]
+#[allow(clippy::too_many_arguments)]
+pub async fn harness_open(
+    services: State<'_, Services>,
+    workspace: State<'_, WorkspaceState>,
+    terminal: State<'_, TerminalState>,
+    id: u32,
+    harness: Harness,
+    model: String,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+) -> Result<(), AppError> {
+    if id == 0 {
+        return Err(AppError::InvalidInput {
+            message: "Terminal 0 is the shell.".to_string(),
+        });
+    }
+    let root = workspace.root().map_err(|_| AppError::InvalidInput {
+        message: "Open a folder first.".to_string(),
+    })?;
+    crate::ollama::service::ensure_running(&services).await?;
+    let model = services.prepare_harness_model(&model).await?;
+    let ollama = process::find_binary().ok_or_else(|| AppError::Ollama {
+        message: "Ollama isn't installed.".to_string(),
+    })?;
+    let command = harness::command(&ollama, harness, &model);
+    Terminal::start(&root, command, cols, rows, on_event)
+        .and_then(|term| terminal.insert(id, term))
+        .map_err(|e| AppError::Ollama {
+            message: match e {
+                WorkspaceError::Io { message } | WorkspaceError::Storage { message } => message,
+                e => format!("{e:?}"),
+            },
+        })
 }
 
 
