@@ -6,4 +6,4 @@ Changed: `connections.rs` (`LOCAL_CONNECT`, 300 ms), models `store.ts` (`detectL
 Measured with the app's own code: 1,513 ms before, about 310 ms after.
 Tests: gate green on Windows (rust 508, vitest 509).
 Not checked: by eye in the running app.
-Next: goes out with the next release.
+Released as rc.20.
