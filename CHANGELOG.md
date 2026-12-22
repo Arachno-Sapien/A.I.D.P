@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.18] - 2026-12-22
+
 ### Added
 - **Your own coding agents:** add any coding agent in **Settings → Coding agents** with the command that starts it, for example `aider --model ollama_chat/{model}`, and it shows in **Open in…** next to Claude Code, Codex and OpenCode. A.I.D.P points it at your local model.
 
