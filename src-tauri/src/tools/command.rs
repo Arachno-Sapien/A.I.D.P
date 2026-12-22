@@ -102,6 +102,19 @@ impl Drop for Job {
     }
 }
 
+/// `kill_tree` for a `drop`, where nothing can be awaited. `pid` must still be running:
+/// the programs it started are found through it.
+#[cfg(windows)]
+pub(crate) fn end_tree(pid: u32) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::process::Command::new("taskkill")
+        .args(["/T", "/F", "/PID", &pid.to_string()])
+        .creation_flags(0x0800_0000)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+}
+
 /// How long the output readers get after a kill to reach the end of the output.
 const KILL_GRACE: Duration = Duration::from_secs(2);
 

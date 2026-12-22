@@ -50,8 +50,11 @@ export const commands = {
 	terminalWrite: (id: number, data: string) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_write", { id, data })),
 	terminalResize: (id: number, cols: number, rows: number) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_resize", { id, cols, rows })),
 	terminalClose: (id: number) => typedError<null, WorkspaceError>(__TAURI_INVOKE("terminal_close", { id })),
-	/**  The coding agents found on this computer (decision 0042). */
-	installedHarnesses: () => __TAURI_INVOKE<Harness[]>("installed_harnesses"),
+	/**  The coding agents found on this computer (decision 0042), then the user's own. */
+	installedHarnesses: () => typedError<Harness[], AppError_Serialize>(__TAURI_INVOKE("installed_harnesses")),
+	listCustomHarnesses: () => typedError<CustomHarness[], AppError_Serialize>(__TAURI_INVOKE("list_custom_harnesses")),
+	addCustomHarness: (name: string, command: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("add_custom_harness", { name, command })),
+	removeCustomHarness: (name: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("remove_custom_harness", { name })),
 	/**  Starts `harness` on the local model `model` in terminal `id`, in the open folder. */
 	harnessOpen: (id: number, harness: Harness, model: string, cols: number, rows: number, onEvent: Channel<TerminalEvent>) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("harness_open", { id, harness, model, cols, rows, onEvent })),
 	/**  The servers the agent started (decision 0030), for the terminal tabs. */
@@ -325,6 +328,12 @@ export type Conversation_Serialize = {
 	archived: boolean,
 };
 
+/**  A coding agent the user saved: a command with `{model}` where the model's name goes. */
+export type CustomHarness = {
+	name: string,
+	command: string,
+};
+
 export type DirEntry = {
 	name: string,
 	path: string,
@@ -346,7 +355,9 @@ export type FileContent = {
 	isSecret: boolean,
 };
 
-export type Harness = "claudeCode" | "codex" | "openCode";
+export type Harness = "claudeCode" | "codex" | "openCode" | 
+/**  One the user saved in Settings, by its name. */
+{ custom: string };
 
 /**
  *  An image attached to one message, as base64 (decision 0019), or returned by an

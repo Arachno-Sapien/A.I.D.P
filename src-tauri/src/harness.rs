@@ -1,30 +1,43 @@
-//! Coding agents (harnesses) on a local model, started by `ollama launch` in a
-//! terminal tab (decision 0042).
+//! Coding agents (harnesses) on a local model, each in a terminal tab: the ones
+//! `ollama launch` starts (decision 0042) and the user's own (decision 0044).
 
 use crate::ollama::OLLAMA_URL;
 use crate::ollama::process::first_in;
+use crate::tools::run::is_hidden;
 use portable_pty::CommandBuilder;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::path::{Path, PathBuf};
 
-#[derive(Serialize, Deserialize, Type, Clone, Copy, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Harness {
     ClaudeCode,
     Codex,
     OpenCode,
+    /// One the user saved in Settings, by its name.
+    Custom(String),
 }
 
 impl Harness {
     pub const ALL: [Harness; 3] = [Harness::ClaudeCode, Harness::Codex, Harness::OpenCode];
 
-    /// Its program, which is also the name `ollama launch` takes.
-    pub fn program(self) -> &'static str {
+    /// A built-in one's program, which is also the name `ollama launch` takes.
+    pub fn program(&self) -> &str {
         match self {
             Harness::ClaudeCode => "claude",
             Harness::Codex => "codex",
             Harness::OpenCode => "opencode",
+            Harness::Custom(name) => name,
+        }
+    }
+
+    pub fn label(&self) -> &str {
+        match self {
+            Harness::ClaudeCode => "Claude Code",
+            Harness::Codex => "Codex",
+            Harness::OpenCode => "OpenCode",
+            Harness::Custom(name) => name,
         }
     }
 }
@@ -53,6 +66,7 @@ pub fn installed_in(path: impl IntoIterator<Item = PathBuf>, home: Option<&Path>
                 Harness::ClaudeCode => &[".local/bin", ".claude/local"],
                 Harness::Codex => &[],
                 Harness::OpenCode => &[".opencode/bin"],
+                Harness::Custom(_) => &[],
             };
             let fallbacks = home
                 .into_iter()
@@ -78,6 +92,86 @@ pub fn command(ollama: &Path, harness: Harness, model: &str) -> CommandBuilder {
         cmd.env("NoDefaultCurrentDirectoryInExePath", "1");
     } else {
         cmd.env("TERM", "xterm-256color");
+    }
+    cmd
+}
+
+/// The settings key the user's own coding agents are saved under, as a JSON list.
+pub const CUSTOM_KEY: &str = "custom_harnesses";
+
+/// A coding agent the user saved: a command with `{model}` where the model's name goes.
+#[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
+pub struct CustomHarness {
+    pub name: String,
+    pub command: String,
+}
+
+/// The entry to save, or why it can't be.
+pub fn check_custom(
+    name: &str,
+    command: &str,
+    saved: &[CustomHarness],
+) -> Result<CustomHarness, String> {
+    let (name, command) = (name.trim(), command.trim());
+    let hidden = |text: &str| text.chars().any(|c| c.is_control() || is_hidden(c));
+    let lower = name.to_lowercase();
+    let taken = Harness::ALL
+        .iter()
+        .map(Harness::label)
+        .chain(saved.iter().map(|h| h.name.as_str()))
+        .any(|other| other.to_lowercase() == lower);
+    let problem = if name.is_empty() || name.chars().count() > 40 {
+        "Give it a name of up to 40 characters."
+    } else if command.is_empty() || command.chars().count() > 500 {
+        "Give it a command of up to 500 characters."
+    } else if hidden(name) || hidden(command) {
+        "The name and the command can't hold line breaks or hidden characters."
+    } else if taken {
+        "That name is already taken."
+    } else if !command.contains("{model}") {
+        // Without it the program would pick its own model, while the tab names the local one.
+        "Put {model} in the command, where the model's name goes."
+    } else {
+        return Ok(CustomHarness {
+            name: name.to_string(),
+            command: command.to_string(),
+        });
+    };
+    Err(problem.to_string())
+}
+
+/// The user's own command on `model`, run by the system's shell. `model` must have
+/// passed the model name check, so it can't add to the command.
+pub fn custom_command(command: &str, model: &str) -> CommandBuilder {
+    let line = command.replace("{model}", model);
+    let mut cmd = if cfg!(windows) {
+        // In a variable: portable-pty would escape the command's quotes in a way
+        // cmd.exe doesn't read.
+        let mut cmd = CommandBuilder::new("cmd.exe");
+        cmd.args(["/D", "/C", "call", "%AIDP_COMMAND%"]);
+        cmd.env("AIDP_COMMAND", &line);
+        // No programs from the open folder (decision 0043).
+        cmd.env("NoDefaultCurrentDirectoryInExePath", "1");
+        cmd
+    } else {
+        let mut cmd = CommandBuilder::new("sh");
+        cmd.args(["-c", &line]);
+        cmd.env("TERM", "xterm-256color");
+        cmd
+    };
+    let openai = format!("{OLLAMA_URL}/v1");
+    // The keys are placeholders, so a real one in the user's environment isn't used.
+    for (name, value) in [
+        ("OPENAI_BASE_URL", openai.as_str()),
+        ("OPENAI_API_BASE", &openai),
+        ("ANTHROPIC_BASE_URL", OLLAMA_URL),
+        ("OLLAMA_HOST", OLLAMA_URL.trim_start_matches("http://")),
+        ("OLLAMA_API_BASE", OLLAMA_URL),
+        ("OPENAI_API_KEY", "ollama"),
+        ("ANTHROPIC_AUTH_TOKEN", "ollama"),
+        ("ANTHROPIC_API_KEY", ""),
+    ] {
+        cmd.env(name, value);
     }
     cmd
 }
@@ -157,6 +251,48 @@ mod tests {
             (None, Some(8_192), None),
         ] {
             assert_eq!(context(set, max), expected, "{set:?} {max:?}");
+        }
+    }
+
+    #[test]
+    fn check_custom_table() {
+        let saved = [CustomHarness {
+            name: "Aider".to_string(),
+            command: "aider {model}".to_string(),
+        }];
+        let check = |name: &str, command: &str| check_custom(name, command, &saved);
+        assert_eq!(
+            check("  Goose  ", "  goose --model {model}  "),
+            Ok(CustomHarness {
+                name: "Goose".to_string(),
+                command: "goose --model {model}".to_string(),
+            })
+        );
+        let forty = "n".repeat(40);
+        let longest = format!("{{model}}{}", "c".repeat(493));
+        assert!(check(&forty, &longest).is_ok());
+
+        let name_length = "Give it a name of up to 40 characters.";
+        let command_length = "Give it a command of up to 500 characters.";
+        let taken = "That name is already taken.";
+        let hidden = "The name and the command can't hold line breaks or hidden characters.";
+        let no_model = "Put {model} in the command, where the model's name goes.";
+        for (name, command, why) in [
+            ("  ", "x {model}", name_length),
+            (&"n".repeat(41), "x {model}", name_length),
+            ("aIdEr", "x {model}", taken),
+            ("claude code", "x {model}", taken),
+            ("CODEX", "x {model}", taken),
+            ("OpenCode", "x {model}", taken),
+            ("a\u{202e}b", "x {model}", hidden),
+            ("a\tb", "x {model}", hidden),
+            ("ok", "   ", command_length),
+            ("ok", &format!("{longest}c"), command_length),
+            ("ok", "x {model}\ny", hidden),
+            ("ok", "x\u{200b} {model}", hidden),
+            ("ok", "aider --model qwen", no_model),
+        ] {
+            assert_eq!(check(name, command), Err(why.to_string()), "{name:?} {command:?}");
         }
     }
 

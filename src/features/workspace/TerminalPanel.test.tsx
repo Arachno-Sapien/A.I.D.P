@@ -380,6 +380,32 @@ describe("TerminalPanel harness tabs", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("names the user's own agent by its saved name", async () => {
+    useWorkspaceStore.setState({
+      harnesses: [{ id: 8, harness: { custom: "Aider" }, model: "m" }],
+      harnessTab: 8,
+    });
+    render(<TerminalPanel />);
+
+    await waitFor(() =>
+      expect(commands.harnessOpen).toHaveBeenCalledWith(
+        8,
+        { custom: "Aider" },
+        "m",
+        80,
+        24,
+        expect.anything(),
+      ),
+    );
+    expect(tab("Aider · m")).toBeDefined();
+    expect(mockTermWrite).toHaveBeenCalledWith("Starting Aider on m…\r\n");
+    expect(
+      screen.getByText(
+        "Aider has its own rules and may not ask before it acts. A.I.D.P's approval cards don't cover it.",
+      ),
+    ).toBeDefined();
+  });
+
   it("is not fitted while hidden", async () => {
     const seen: (() => void)[] = [];
     const widths = new Map<Element, number>();

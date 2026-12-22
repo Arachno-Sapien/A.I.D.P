@@ -127,7 +127,8 @@ If one of these coding agents is installed on your computer, you can run it on a
 2. Pick one. A.I.D.P opens the Workspace and starts it in a terminal tab of its own, in the open folder. The AI panel closes to make room; **AI** brings it back. With no folder open, it waits until you open one (or click **Cancel**).
 3. Work with it in that tab. Hiding the terminal (the terminal icon at the top, or × at the far right of the tabs) keeps it running; × beside its own tab, opening another folder or quitting A.I.D.P ends it.
 
-- **It has its own rules.** The coding agent asks for permission in its own way. A.I.D.P's approval cards, diffs and secret-file protection don't cover what it does.
+- **Use another coding agent:** in **Settings → Coding agents**, give it a name and the command that starts it, with `{model}` where the model's name goes. For Aider that is `aider --model ollama_chat/{model}`. It then shows in **Open in…** too. A.I.D.P sets the usual variables (`OPENAI_BASE_URL`, `OPENAI_API_BASE`, `ANTHROPIC_BASE_URL`, `OLLAMA_HOST`, `OLLAMA_API_BASE`) to Ollama on your computer, so it works with any agent that reads one of them or takes the address in its command. Don't put keys in the command: it is saved as plain text. To change an entry, remove it and add it again.
+- **It has its own rules.** The coding agent asks for permission in its own way, and some, such as Aider, change files without asking. A.I.D.P's approval cards, diffs and secret-file protection don't cover what it does.
 - **Memory:** coding agents need a long context, so A.I.D.P runs the model with 65,536 tokens, which takes more memory and is slower than chatting. To use less, set the model's **Context length** to `32768`. A model that can't hold 32,768 tokens is refused.
 - **The copy:** for this, A.I.D.P adds a copy of the model to Ollama named `aidp-harness:…`. It shares the model's files, so it takes no extra disk space, and deleting the model in A.I.D.P deletes it too. You'll only see it in `ollama list`.
 - **Pick a capable model.** Very small models often lose track in a coding agent. Use the largest one that runs well on your computer.
@@ -242,6 +243,7 @@ Open the **Settings** tab in the top navigation:
 - **Keep local models loaded:** Configure how long Ollama models stay in memory after a reply (Ollama default 5 min, 5 min, 30 min, 1 hour, until Free memory, or unload after each reply).
 - **Updates:** Shows the version you run. The app checks GitHub for a new version once, 10 seconds after it starts; turn **Check for updates at start** off to stop that, and use **Check for updates** to check by hand. A new version shows a bar at the top with **Install and restart** and **Later**. Nothing installs until you click Install, and the app asks you to save your files first. Updates are signed, and the app refuses one whose signature doesn't match.
 - **Outside tools (MCP):** Add, test, turn on or off, and remove MCP tool servers (programs or online services, with sign-in), or fill in the **Browser checks** preset. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one. Never put passwords or tokens into commands (they are saved in SQLite as plain text).
+- **Coding agents:** your own coding agents for [Open in…](#open-a-local-model-in-claude-code-codex-or-opencode): add one with a name and its command, or remove it.
 - **Commands that run without asking:** the commands you chose **Always allow** for, grouped by folder, each with **Remove** and **Any folder**. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one.
 
 ---

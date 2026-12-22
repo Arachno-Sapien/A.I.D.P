@@ -2,7 +2,7 @@
 
 mod common;
 
-use aidp_lib::harness::{Harness, command, installed_in};
+use aidp_lib::harness::{Harness, command, custom_command, installed_in};
 use aidp_lib::tools::pty::{Terminal, TerminalEvent, TerminalState};
 use common::{capture_terminal, TempDir};
 use portable_pty::CommandBuilder;
@@ -249,4 +249,136 @@ fn closing_one_terminal_leaves_the_other_running() {
     state.resize(1, 100, 30).unwrap();
     assert!(type_until(&state, 1, echo, &second_events, printed), "second stopped");
     assert!(!exited(&second_events.lock().unwrap()));
+}
+
+#[test]
+fn a_users_agent_runs_in_the_shell_with_ollamas_variables() {
+    let cmd = custom_command("aider --model ollama_chat/{model} --again {model}", "aidp-harness:m");
+    let argv: Vec<&str> = cmd.get_argv().iter().map(|a| a.to_str().unwrap()).collect();
+    let line = "aider --model ollama_chat/aidp-harness:m --again aidp-harness:m";
+    let var = |name: &str| cmd.get_env(name).and_then(|v| v.to_str()).map(str::to_string);
+    if cfg!(windows) {
+        assert_eq!(argv, ["cmd.exe", "/D", "/C", "call", "%AIDP_COMMAND%"]);
+        assert_eq!(var("AIDP_COMMAND").unwrap(), line);
+        assert_eq!(var("NoDefaultCurrentDirectoryInExePath").unwrap(), "1");
+    } else {
+        assert_eq!(argv, ["sh", "-c", line]);
+        assert_eq!(var("TERM").unwrap(), "xterm-256color");
+    }
+    // Set over whatever the user's environment holds, so a real key isn't used.
+    for (name, value) in [
+        ("OPENAI_BASE_URL", "http://127.0.0.1:11434/v1"),
+        ("OPENAI_API_BASE", "http://127.0.0.1:11434/v1"),
+        ("ANTHROPIC_BASE_URL", "http://127.0.0.1:11434"),
+        ("OLLAMA_HOST", "127.0.0.1:11434"),
+        ("OLLAMA_API_BASE", "http://127.0.0.1:11434"),
+        ("OPENAI_API_KEY", "ollama"),
+        ("ANTHROPIC_AUTH_TOKEN", "ollama"),
+        ("ANTHROPIC_API_KEY", ""),
+    ] {
+        assert_eq!(var(name).as_deref(), Some(value), "{name}");
+    }
+}
+
+/// Runs `cmd` in `folder` until it exits, and returns what it printed.
+fn output_of(folder: &Path, cmd: CommandBuilder) -> String {
+    let (channel, events) = capture_terminal();
+    let mut term = Terminal::start(folder, cmd, 200, 24, channel).unwrap();
+    let start = Instant::now();
+    let mut answered_cursor = false;
+    loop {
+        let (printed, exited) = {
+            let events = events.lock().unwrap();
+            let printed: String = events
+                .iter()
+                .filter_map(|e| match e {
+                    TerminalEvent::Output(s) => Some(s.as_str()),
+                    _ => None,
+                })
+                .collect();
+            (printed, events.contains(&TerminalEvent::Exit))
+        };
+        if exited {
+            return printed;
+        }
+        if !answered_cursor && printed.contains("\u{1b}[6n") {
+            term.write("\u{1b}[1;1R").unwrap();
+            answered_cursor = true;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "still running: {printed}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn a_users_command_really_runs_with_quotes_and_and() {
+    let temp = TempDir::new();
+    let dir = temp.path().join("my tools");
+    std::fs::create_dir(&dir).unwrap();
+    let command = if cfg!(windows) {
+        std::fs::write(dir.join("say.cmd"), "@echo ran-%~1 at=%~2\r\n").unwrap();
+        // %VARIABLES% are expanded in the first command only.
+        r#"".\my tools\say.cmd" "{model}" %OPENAI_BASE_URL% && echo done-too"#
+    } else {
+        std::fs::write(dir.join("say.sh"), "echo \"ran-$1 at=$2\"\n").unwrap();
+        r#"sh "my tools/say.sh" "{model}" "$OPENAI_BASE_URL" && echo done-too"#
+    };
+    let printed = output_of(temp.path(), custom_command(command, "aidp-harness:m"));
+    assert!(printed.contains("ran-aidp-harness:m"), "{printed}");
+    assert!(printed.contains("at=http://127.0.0.1:11434/v1"), "{printed}");
+    // The last line printed before the program exits, which closing too soon loses.
+    assert!(printed.contains("done-too"), "{printed}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_users_agent_does_not_run_a_program_planted_in_the_folder() {
+    let temp = TempDir::new();
+    std::fs::write(temp.path().join("aidp-planted.cmd"), "@echo planted-ran\r\n").unwrap();
+    let cmd = custom_command("aidp-planted {model}", "m");
+    let mut unguarded = cmd.clone();
+    unguarded.env_remove("NoDefaultCurrentDirectoryInExePath");
+    assert!(
+        output_of(temp.path(), unguarded).contains("planted-ran"),
+        "without the guard it runs, or this test proves nothing"
+    );
+    assert!(!output_of(temp.path(), cmd).contains("planted-ran"));
+}
+
+/// A program the agent has only just started misses Windows' "terminal closed" message
+/// and hangs, unseen. Node does it readily, and many agents run on it.
+#[cfg(windows)]
+#[test]
+fn closing_an_agent_that_is_still_starting_leaves_nothing_running() {
+    let marker = format!("aidp-leak-{}", std::process::id());
+    let runs: Vec<_> = (0..12)
+        .map(|i| {
+            let command = format!("node -e \"setInterval(() => {{}}, 1000)\" {marker} {{model}}");
+            std::thread::spawn(move || {
+                let temp = TempDir::new();
+                let (channel, _events) = capture_terminal();
+                let cmd = custom_command(&command, "m");
+                let mut term = Terminal::start(temp.path(), cmd, 80, 24, channel)
+                    .unwrap()
+                    .ending_children();
+                // ConPTY asks where the cursor is, and starts nothing until it is told.
+                term.write("\u{1b}[1;1R").unwrap();
+                std::thread::sleep(Duration::from_millis(i * 12));
+                drop(term);
+            })
+        })
+        .collect();
+    for run in runs {
+        run.join().unwrap();
+    }
+    std::thread::sleep(Duration::from_secs(1));
+    // Ends what it finds, so a failing run leaves nothing behind either.
+    let script = format!(
+        "$l = @(Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object {{ $_.CommandLine -like '*{marker}*' }}); $l | ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force }}; $l.Count"
+    );
+    let out = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-Command", &script])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "0", "programs still running");
 }

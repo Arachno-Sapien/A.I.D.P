@@ -14,6 +14,7 @@ vi.mock("../../lib/bindings", () => ({
     setDefaultModel: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setCheckUpdates: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     listMcpServers: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
+    listCustomHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     listAllowedCommands: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     appVersion: vi.fn().mockResolvedValue("0.1.0"),
     checkUpdate: vi.fn(),
@@ -149,6 +150,7 @@ describe("SettingsScreen", () => {
       "Theme",
       "Keep local models loaded",
       "Outside tools (MCP)",
+      "Coding agents",
       "Commands that run without asking",
       "Updates",
     ]);

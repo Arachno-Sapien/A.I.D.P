@@ -108,13 +108,7 @@ impl Drop for Server {
         let Some(pid) = self.pid else { return };
         #[cfg(windows)]
         if self.job.is_none() && self.kill_wanted() {
-            use std::os::windows::process::CommandExt;
-            let _ = std::process::Command::new("taskkill")
-                .args(["/T", "/F", "/PID", &pid.to_string()])
-                .creation_flags(0x0800_0000)
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .status();
+            super::command::end_tree(pid);
         }
         // ponytail: a child the server left behind that exits after the waiter's check
         // frees the group id too; keeping the leader unreaped until here would close that.

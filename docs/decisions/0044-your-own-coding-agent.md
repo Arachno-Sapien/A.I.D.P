@@ -15,9 +15,10 @@ Date: 2026-12-22 · Status: accepted (the human: "users can bring their own harn
 ## Choice
 
 - Settings → **Coding agents**: a name and a command with `{model}` where the model's name goes, for example `aider --model ollama_chat/{model}`. `{model}` is required: without it the program would run on its own default model, perhaps a cloud one, while the tab names the local one.
-- It appears in **Open in…** after the built-in ones and works the same way: the long-context copy of the model, a tab of its own in the open folder, its own permission prompts, the line that says so.
+- It appears in **Open in…** after the built-in ones and works the same way: the long-context copy of the model, a tab of its own in the open folder, and a line above it. That line says it has its own rules and may not ask before it acts, because some agents (Aider) edit files without asking.
 - A.I.D.P sets the usual variables to this computer's Ollama: `OPENAI_BASE_URL`, `OPENAI_API_BASE`, `ANTHROPIC_BASE_URL`, `OLLAMA_HOST`, `OLLAMA_API_BASE`, and a placeholder in place of `OPENAI_API_KEY`, `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_API_KEY`, so a real key in the user's environment isn't used.
-- The command runs through the system's shell (`cmd.exe` on Windows, `sh` elsewhere). On Windows it goes in a variable (`cmd /D /C call %AIDP_COMMAND%`), because the terminal library would escape its quotes in a way `cmd.exe` doesn't read. `call` makes `%VARIABLES%` in it work; it also doubles a `^` inside quotes, which such commands hardly use.
+- The command runs through the system's shell (`cmd.exe` on Windows, `sh` elsewhere). On Windows it goes in a variable (`cmd /D /C call %AIDP_COMMAND%`), because the terminal library would escape its quotes in a way `cmd.exe` doesn't read. `call` makes `%VARIABLES%` work in the first command of the line (not after `&&`); it also doubles a `^` inside quotes, which such commands hardly use.
+- Closing an agent's tab first ends everything it started (`taskkill /T` on Windows). Closing the terminal alone isn't enough there: a program still starting up misses the message and hangs, unseen (seen 2026-12-22 with Node). The user's own shell keeps the old way, so a window opened from it stays.
 - Saved as JSON in the `settings` table: a short list only the user edits needs no table of its own.
 
 ## Security

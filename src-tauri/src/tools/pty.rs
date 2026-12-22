@@ -70,6 +70,12 @@ pub struct Terminal {
     master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
     writer: Box<dyn Write + Send>,
     killed: Arc<AtomicBool>,
+    /// The program's id, and a handle that keeps the id from going to another program.
+    #[cfg(windows)]
+    process: (Option<u32>, Box<dyn portable_pty::ChildKiller + Send + Sync>),
+    /// Set by `ending_children`.
+    #[cfg(windows)]
+    ends_children: bool,
 }
 
 impl Terminal {
@@ -117,6 +123,8 @@ impl Terminal {
         let master_for_waiter = Arc::clone(&master);
         let killed = Arc::new(AtomicBool::new(false));
         let killed_for_waiter = Arc::clone(&killed);
+        #[cfg(windows)]
+        let process = (child.process_id(), child.clone_killer());
 
         // Reader thread: streams output to the Channel until EOF, then sends Exit
         std::thread::spawn(move || {
@@ -166,7 +174,23 @@ impl Terminal {
             master,
             writer,
             killed,
+            #[cfg(windows)]
+            process,
+            #[cfg(windows)]
+            ends_children: false,
         })
+    }
+
+    /// For a coding agent: closing it ends the programs it started too. Windows tells
+    /// the programs in a closed terminal to end, but one still starting misses that and
+    /// hangs, unseen. Not for the user's shell: a window opened from it may stay.
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    pub fn ending_children(mut self) -> Self {
+        #[cfg(windows)]
+        {
+            self.ends_children = true;
+        }
+        self
     }
 
     pub fn write(&mut self, data: &str) -> Result<(), WorkspaceError> {
@@ -206,6 +230,11 @@ impl Terminal {
 
 impl Drop for Terminal {
     fn drop(&mut self) {
+        // First: they are found through the program, and closing the terminal ends it.
+        #[cfg(windows)]
+        if let (true, Some(pid)) = (self.ends_children, self.process.0) {
+            crate::tools::command::end_tree(pid);
+        }
         self.killed.store(true, Ordering::SeqCst);
         if let Ok(mut lock) = self.master.lock() {
             let _ = lock.take();

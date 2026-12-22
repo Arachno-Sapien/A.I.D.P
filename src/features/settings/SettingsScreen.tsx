@@ -4,6 +4,7 @@ import { appErrorText } from "../chat/appErrorText";
 import { parseModelKey, useModelsStore } from "../models/store";
 import { useSettingsStore } from "./store";
 import { AllowedCommands } from "./AllowedCommands";
+import { CodingAgents } from "./CodingAgents";
 import { OutsideTools } from "./OutsideTools";
 import { THEMES } from "./themes";
 import { useUpdatesStore } from "./updates";
@@ -257,6 +258,7 @@ export function SettingsScreen() {
 
         {/* Section 4: Outside tools (MCP) */}
         <OutsideTools />
+        <CodingAgents />
 
         {/* Section 5: Commands the user chose to always allow */}
         <AllowedCommands />

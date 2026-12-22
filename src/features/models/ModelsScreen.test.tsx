@@ -19,7 +19,7 @@ vi.mock("../../lib/bindings", () => ({
     detectLocalServers: vi.fn(),
     stoppedLocalApps: vi.fn(),
     startLocalApp: vi.fn(),
-    installedHarnesses: vi.fn().mockResolvedValue([]),
+    installedHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
   },
 }));
 

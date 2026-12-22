@@ -163,6 +163,18 @@ describe("generated IPC bindings", () => {
     expect(invoke).toHaveBeenCalledWith("installed_harnesses");
   });
 
+  it("sends the user's own coding agents by name", async () => {
+    await commands.listCustomHarnesses();
+    expect(invoke).toHaveBeenCalledWith("list_custom_harnesses");
+    await commands.addCustomHarness("Aider", "aider {model}");
+    expect(invoke).toHaveBeenCalledWith("add_custom_harness", {
+      name: "Aider",
+      command: "aider {model}",
+    });
+    await commands.removeCustomHarness("Aider");
+    expect(invoke).toHaveBeenCalledWith("remove_custom_harness", { name: "Aider" });
+  });
+
   it("harnessOpen sends the terminal, harness, model and size", async () => {
     const channel = new Channel();
     await commands.harnessOpen(1, "claudeCode", "m", 80, 24, channel as any);

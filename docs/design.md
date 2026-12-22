@@ -164,7 +164,7 @@ Once a model can read files and run commands, a mistake costs more than a leaked
 5. **Tool output is data.** File contents and command output returned to the model are untrusted. Instructions inside them never skip an approval.
 6. **Secrets stay out of prompts.** Files that look like secrets (`.env*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.ppk`, `*.tfvars`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`, `id_dsa*`, `.npmrc`, `.pypirc`, `.netrc`, `_netrc`, `.git-credentials`) are skipped by `list_files`, `read_file`, and `search`; files containing a private key (a `-----BEGIN ... PRIVATE KEY-----` or `-----BEGIN ... PRIVATE KEY BLOCK-----` block, or a PuTTY key) are skipped by `read_file` and `search`. Neither is ever sent as context unless the user adds it by hand. Paths inside the `.git` folder are refused by every workspace command and tool, because its config can hold credentials and its hooks run code.
 7. **Warn without git.** If the folder isn't a git repository, warn before the first AI edit, because there is no easy undo.
-8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decision 0042) runs in a terminal tab with its own permission prompts, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never passes a flag that skips its prompts, and a model can't start one.
+8. **Coding agents the user opens are the user's programs.** One opened with **Open in…** (decisions 0042 and 0044) runs in a terminal tab under its own rules, like a command the user typed. The rules above don't cover what it does, and a line in its tab says so. The app never adds a flag that skips its prompts, and a model can't add or start one.
 
 ### Outside tool security
 
@@ -248,11 +248,11 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 **Models**
 
 - Connections list: provider, label, masked key, last test result, Test and Delete buttons.
-- Local panel: Ollama status, downloaded models with size, which ones are loaded in memory, Download / Delete / Free memory. **Open in…** on a model that can use tools starts Claude Code, Codex or OpenCode on it in the Workspace (M6, decision 0042).
+- Local panel: Ollama status, downloaded models with size, which ones are loaded in memory, Download / Delete / Free memory. **Open in…** on a model that can use tools starts Claude Code, Codex, OpenCode or a coding agent the user added on it in the Workspace (M6, decisions 0042 and 0044).
 - Local servers (M6, decisions 0034 and 0035): LM Studio, Bionic or Jan running and not yet added shows under **Running on this computer** with Add. One installed with its server off gets a **Stopped** card: Start for LM Studio, Open Jan for Jan.
 - Effort (M6, decision 0033): each model has an Effort select (Default, Low, Medium, High) on the Models screen, for local models too, and beside the model picker. It is turned off for a model that doesn't take it.
 
-**Settings:** theme (M6, decision 0020: System, Dark, Light, Glass, Soft, Cyber, Elegant, each a button with its three colours; the editor, diff, code blocks and terminal follow the theme's dark or light base), default model, keep\_alive, chat history location, export all chats. Updates (M6): the version, **Check for updates at start**, and **Check for updates**; a found update shows a bar under the header with **Install and restart** and **Later**. Outside tools (MCP) (M6, decisions 0025–0027): list, add, test, turn on/off and remove stdio MCP servers, plus a **Browser checks** preset.
+**Settings:** theme (M6, decision 0020: System, Dark, Light, Glass, Soft, Cyber, Elegant, each a button with its three colours; the editor, diff, code blocks and terminal follow the theme's dark or light base), default model, keep\_alive, chat history location, export all chats. Updates (M6): the version, **Check for updates at start**, and **Check for updates**; a found update shows a bar under the header with **Install and restart** and **Later**. Outside tools (MCP) (M6, decisions 0025–0027): list, add, test, turn on/off and remove stdio MCP servers, plus a **Browser checks** preset. Coding agents (M6, decision 0044): the user's own for **Open in…**, a name and a command with `{model}`.
 
 **Flow: add a cloud model**
 

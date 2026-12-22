@@ -1842,3 +1842,24 @@ async fn freeing_a_model_frees_its_harness_copy_too() {
         create_services(Arc::new(MemoryStore::default())).with_ollama_url(server.uri());
     services.unload_local_model("qwen3.5:2b").await.unwrap();
 }
+
+#[test]
+fn the_users_own_coding_agents_are_saved_in_order() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+    assert_eq!(services.custom_harnesses().unwrap(), []);
+    services.add_custom_harness("Aider", "aider --model {model}").unwrap();
+    services.add_custom_harness("Goose", "goose {model}").unwrap();
+    assert!(matches!(
+        services.add_custom_harness("aider", "other {model}"),
+        Err(AppError::InvalidInput { .. })
+    ));
+    let names = || -> Vec<String> {
+        services.custom_harnesses().unwrap().into_iter().map(|h| h.name).collect()
+    };
+    assert_eq!(names(), ["Aider", "Goose"]);
+    assert_eq!(services.custom_harnesses().unwrap()[0].command, "aider --model {model}");
+
+    services.remove_custom_harness("Aider").unwrap();
+    services.remove_custom_harness("never saved").unwrap();
+    assert_eq!(names(), ["Goose"]);
+}

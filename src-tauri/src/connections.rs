@@ -7,7 +7,7 @@ use crate::gateway::{
     provider, ChatEvent, ChatMessage, ChatRequest, ConnectionKind, Effort, EffortSupport, ImageInput, LocalOptions,
     ModelInfo, ModelProvider, ProviderError, Usage,
 };
-use crate::harness::{context, copy_name, is_cloud};
+use crate::harness::{CUSTOM_KEY, CustomHarness, check_custom, context, copy_name, is_cloud};
 use crate::local_apps::LocalApp;
 use crate::ollama::{local_num_ctx, valid_model_name, LocalModelView, Ollama};
 use crate::secrets::{key_hint, SecretError, SecretStore};
@@ -785,6 +785,33 @@ impl Services {
             message: e.to_string(),
         })?;
         crate::db::settings::set(&conn, key, value).map_err(AppError::from)
+    }
+
+    /// The coding agents the user saved (decision 0044), oldest first.
+    pub fn custom_harnesses(&self) -> Result<Vec<CustomHarness>, AppError> {
+        let json = self.setting(CUSTOM_KEY)?.unwrap_or_default();
+        Ok(serde_json::from_str(&json).unwrap_or_default())
+    }
+
+    fn save_custom_harnesses(&self, list: &[CustomHarness]) -> Result<(), AppError> {
+        let json = serde_json::to_string(list).map_err(|e| AppError::Storage {
+            message: e.to_string(),
+        })?;
+        self.set_setting(CUSTOM_KEY, &json)
+    }
+
+    pub fn add_custom_harness(&self, name: &str, command: &str) -> Result<(), AppError> {
+        let mut list = self.custom_harnesses()?;
+        let entry = check_custom(name, command, &list)
+            .map_err(|message| AppError::InvalidInput { message })?;
+        list.push(entry);
+        self.save_custom_harnesses(&list)
+    }
+
+    pub fn remove_custom_harness(&self, name: &str) -> Result<(), AppError> {
+        let mut list = self.custom_harnesses()?;
+        list.retain(|h| h.name != name);
+        self.save_custom_harnesses(&list)
     }
 
     pub fn get_settings(&self) -> Result<AppSettings, AppError> {

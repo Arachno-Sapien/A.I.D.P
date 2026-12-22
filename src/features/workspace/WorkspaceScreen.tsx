@@ -12,7 +12,7 @@ import { FileTree } from "./FileTree";
 import { NewEntry, type Kind } from "./NewEntry";
 import { TreeMenu, type MenuItem } from "./TreeMenu";
 import { Splitter } from "./Splitter";
-import { HARNESS_LABEL, maxTerminalHeight, useWorkspaceStore } from "./store";
+import { harnessLabel, maxTerminalHeight, useWorkspaceStore } from "./store";
 import { awaitsAnswer } from "./ToolStepView";
 
 const LazyTerminalPanel = React.lazy(() => import("./TerminalPanel"));
@@ -206,7 +206,7 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
           </p>
           {pendingHarness && (
             <div className="mb-4 p-3 rounded-lg border border-neutral-800 bg-neutral-950 text-xs text-neutral-200 flex items-center justify-between gap-3 text-left">
-              <span>{`Open a folder to start ${HARNESS_LABEL[pendingHarness.harness]} on ${pendingHarness.model}.`}</span>
+              <span>{`Open a folder to start ${harnessLabel(pendingHarness.harness)} on ${pendingHarness.model}.`}</span>
               <button
                 type="button"
                 onClick={() => useWorkspaceStore.getState().cancelHarness()}

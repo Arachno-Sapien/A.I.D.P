@@ -385,6 +385,12 @@ describe("WorkspaceScreen with a coding agent", () => {
     expect(screen.queryByText(/Open a folder to start/)).toBeNull();
   });
 
+  it("names the user's own agent while it waits", () => {
+    render(<WorkspaceScreen />);
+    act(() => useWorkspaceStore.getState().launchHarness({ custom: "Aider" }, "m"));
+    expect(screen.getByText("Open a folder to start Aider on m.")).toBeDefined();
+  });
+
   it("starts it once a folder opens", async () => {
     launch();
     render(

@@ -34,8 +34,9 @@ vi.mock("./lib/bindings", () => ({
     appVersion: vi.fn().mockResolvedValue("0.1.0"),
     checkUpdate: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     listMcpServers: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
+    listCustomHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     listAllowedCommands: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
-    installedHarnesses: vi.fn().mockResolvedValue([]),
+    installedHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
   },
 }));
 

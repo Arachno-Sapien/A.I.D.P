@@ -30,7 +30,7 @@ vi.mock("../../lib/bindings", () => ({
     ollamaUnload: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setModelContext: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setModelEffort: vi.fn().mockResolvedValue({ status: "ok", data: null }),
-    installedHarnesses: vi.fn().mockResolvedValue([]),
+    installedHarnesses: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
   },
 }));
 
@@ -400,7 +400,7 @@ describe("LocalPanel Open in…", () => {
   });
 
   it("is offered for tool models once a coding agent is installed", async () => {
-    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce(["claudeCode"]);
+    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce({ status: "ok", data: ["claudeCode"] });
     render(<LocalPanel />);
 
     const button = await screen.findByRole("button", { name });
@@ -422,8 +422,26 @@ describe("LocalPanel Open in…", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("is offered for the user's own agent alone, under its name", async () => {
+    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce({
+      status: "ok",
+      data: [{ custom: "Aider" }],
+    });
+    render(<LocalPanel />);
+
+    fireEvent.click(await screen.findByRole("button", { name }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Aider" }));
+    expect(useWorkspaceStore.getState().pendingHarness).toEqual({
+      harness: { custom: "Aider" },
+      model: "qwen3.5:2b",
+    });
+  });
+
   it("lists the installed agents, and opens the Workspace for the one chosen", async () => {
-    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce(["claudeCode", "openCode"]);
+    vi.mocked(commands.installedHarnesses).mockResolvedValueOnce({
+      status: "ok",
+      data: ["claudeCode", "openCode"],
+    });
     const onOpenWorkspace = vi.fn();
     render(<LocalPanel onOpenWorkspace={onOpenWorkspace} />);
 

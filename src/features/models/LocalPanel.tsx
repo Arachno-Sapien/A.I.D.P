@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { commands, type Harness } from "../../lib/bindings";
 import { TreeMenu } from "../workspace/TreeMenu";
-import { HARNESS_LABEL, useWorkspaceStore } from "../workspace/store";
+import { harnessLabel, useWorkspaceStore } from "../workspace/store";
 import { EffortSelect } from "./EffortSelect";
 import { useModelsStore } from "./store";
 
@@ -54,7 +54,10 @@ export function LocalPanel({ onOpenWorkspace }: LocalPanelProps) {
   useEffect(() => {
     if (!running) return;
     // With none found, or the look failing, there is simply no button.
-    void commands.installedHarnesses().then(setHarnesses, () => setHarnesses([]));
+    void commands.installedHarnesses().then(
+      (res) => setHarnesses(res.status === "ok" ? res.data : []),
+      () => setHarnesses([]),
+    );
   }, [running]);
 
   const errorLine = ollamaError ? (
@@ -428,7 +431,7 @@ export function LocalPanel({ onOpenWorkspace }: LocalPanelProps) {
             y={menu.y}
             label={`Open ${menu.model} in`}
             items={harnesses.map((harness) => ({
-              label: HARNESS_LABEL[harness],
+              label: harnessLabel(harness),
               onSelect: () => {
                 useWorkspaceStore.getState().launchHarness(harness, menu.model);
                 onOpenWorkspace?.();

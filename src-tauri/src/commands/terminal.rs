@@ -1,5 +1,5 @@
 use crate::connections::{AppError, Services};
-use crate::harness::{self, Harness};
+use crate::harness::{self, CustomHarness, Harness};
 use crate::ollama::process;
 use crate::tools::pty::{default_shell, Terminal, TerminalEvent, TerminalState};
 use crate::workspace::{WorkspaceError, WorkspaceState};
@@ -52,11 +52,43 @@ pub async fn terminal_close(
     terminal.close(id)
 }
 
-/// The coding agents found on this computer (decision 0042).
+/// The coding agents found on this computer (decision 0042), then the user's own.
 #[tauri::command]
 #[specta::specta]
-pub async fn installed_harnesses() -> Vec<Harness> {
-    harness::installed()
+pub async fn installed_harnesses(
+    services: State<'_, Services>,
+) -> Result<Vec<Harness>, AppError> {
+    let mut list = harness::installed();
+    let saved = services.custom_harnesses()?;
+    list.extend(saved.into_iter().map(|h| Harness::Custom(h.name)));
+    Ok(list)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn list_custom_harnesses(
+    services: State<'_, Services>,
+) -> Result<Vec<CustomHarness>, AppError> {
+    services.custom_harnesses()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn add_custom_harness(
+    services: State<'_, Services>,
+    name: String,
+    command: String,
+) -> Result<(), AppError> {
+    services.add_custom_harness(&name, &command)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn remove_custom_harness(
+    services: State<'_, Services>,
+    name: String,
+) -> Result<(), AppError> {
+    services.remove_custom_harness(&name)
 }
 
 /// Starts `harness` on the local model `model` in terminal `id`, in the open folder.
@@ -82,14 +114,32 @@ pub async fn harness_open(
     let root = workspace.root().map_err(|_| AppError::InvalidInput {
         message: "Open a folder first.".to_string(),
     })?;
+    // The user's own command comes from what is saved: the UI only names it.
+    let own = match &harness {
+        Harness::Custom(name) => Some(
+            services
+                .custom_harnesses()?
+                .into_iter()
+                .find(|h| h.name == *name)
+                .ok_or_else(|| AppError::InvalidInput {
+                    message: format!("{name} isn't in Settings anymore."),
+                })?,
+        ),
+        _ => None,
+    };
     crate::ollama::service::ensure_running(&services).await?;
     let model = services.prepare_harness_model(&model).await?;
-    let ollama = process::find_binary().ok_or_else(|| AppError::Ollama {
-        message: "Ollama isn't installed.".to_string(),
-    })?;
-    let command = harness::command(&ollama, harness, &model);
+    let command = match own {
+        Some(own) => harness::custom_command(&own.command, &model),
+        None => {
+            let ollama = process::find_binary().ok_or_else(|| AppError::Ollama {
+                message: "Ollama isn't installed.".to_string(),
+            })?;
+            harness::command(&ollama, harness, &model)
+        }
+    };
     Terminal::start(&root, command, cols, rows, on_event)
-        .and_then(|term| terminal.insert(id, term))
+        .and_then(|term| terminal.insert(id, term.ending_children()))
         .map_err(|e| AppError::Ollama {
             message: match e {
                 WorkspaceError::Io { message } | WorkspaceError::Storage { message } => message,

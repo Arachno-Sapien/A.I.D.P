@@ -4,7 +4,7 @@ import { commands, type ServerInfo, type TerminalEvent } from "../../lib/binding
 import { useSettingsStore } from "../settings/store";
 import { THEMES } from "../settings/themes";
 import { appErrorText } from "../chat/appErrorText";
-import { HARNESS_LABEL, maxTerminalHeight, useWorkspaceStore } from "./store";
+import { harnessLabel, maxTerminalHeight, useWorkspaceStore } from "./store";
 import { mountTerminal, type MountedTerminal } from "./term";
 import { workspaceErrorText } from "./workspaceErrorText";
 
@@ -333,7 +333,7 @@ export function TerminalPanel({
               </span>
             ))}
             {harnesses.map((h) => {
-              const name = `${HARNESS_LABEL[h.harness]} · ${h.model}`;
+              const name = `${harnessLabel(h.harness)} · ${h.model}`;
               return (
                 <span key={h.id} className="flex items-center shrink-0">
                   <button
@@ -378,8 +378,13 @@ export function TerminalPanel({
           key={h.id}
           id={h.id}
           visible={agent === h.id}
-          intro={`Starting ${HARNESS_LABEL[h.harness]} on ${h.model}…`}
-          note={`${HARNESS_LABEL[h.harness]} asks for permission itself. A.I.D.P's approval cards don't cover it.`}
+          intro={`Starting ${harnessLabel(h.harness)} on ${h.model}…`}
+          note={`${harnessLabel(h.harness)} ${
+            // Some, such as Aider, edit files without asking.
+            typeof h.harness === "string"
+              ? "asks for permission itself"
+              : "has its own rules and may not ask before it acts"
+          }. A.I.D.P's approval cards don't cover it.`}
           open={async (cols, rows, out) => {
             const res = await commands.harnessOpen(h.id, h.harness, h.model, cols, rows, out);
             return res.status === "error" ? appErrorText(res.error) : null;

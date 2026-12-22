@@ -50,11 +50,15 @@ export type DirtyPromptAction =
   | { type: "recent"; path: string }
   | null;
 
-export const HARNESS_LABEL: Record<Harness, string> = {
+const HARNESS_LABEL = {
   claudeCode: "Claude Code",
   codex: "Codex",
   openCode: "OpenCode",
 };
+
+/** What the UI calls it: the user's own go by their saved name. */
+export const harnessLabel = (harness: Harness): string =>
+  typeof harness === "string" ? HARNESS_LABEL[harness] : harness.custom;
 
 /** The tallest the terminal gets: what its drag handle allows. */
 export const maxTerminalHeight = () => Math.floor(window.innerHeight * 0.6);
