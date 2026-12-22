@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { commands, type Harness, type LocalApp, type LocalServer, type ModelInfo } from "../../lib/bindings";
+import { commands, type Harness, type LocalServer, type ModelInfo } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { AddConnectionDialog } from "./AddConnectionDialog";
 import { ChooseModels } from "./ChooseModels";
@@ -24,11 +24,13 @@ export function ModelsScreen({
   onOpenWorkspace,
 }: ModelsScreenProps) {
   // Only what this screen shows, so pull progress (LocalPanel's job) doesn't re-render it.
-  const { connections, chatModels, loadError } = useModelsStore(
+  const { connections, chatModels, loadError, foundServers: found, stoppedApps: stopped } = useModelsStore(
     useShallow((s) => ({
       connections: s.connections,
       chatModels: s.chatModels,
       loadError: s.loadError,
+      foundServers: s.foundServers,
+      stoppedApps: s.stoppedApps,
     })),
   );
   const refresh = () => useModelsStore.getState().refresh();
@@ -57,24 +59,12 @@ export function ModelsScreen({
 
   const isAddingOpen = startAdding || internalAdding;
 
-  // LM Studio, Bionic or Jan running here and not yet added; checked on open and
+  // Looked for at app start too, so the cards are there at once; again on open and
   // after every add, so a server just added stops being offered.
-  const [found, setFound] = useState<LocalServer[]>([]);
   const [addingFound, setAddingFound] = useState<LocalServer | null>(null);
-  // LM Studio or Jan installed with its server off: offered Start (decision 0035).
-  const [stopped, setStopped] = useState<LocalApp[]>([]);
-  const detect = async (alive: () => boolean = () => true) => {
-    const [res, off] = await Promise.all([commands.detectLocalServers(), commands.stoppedLocalApps()]);
-    if (!alive()) return;
-    if (res.status === "ok") setFound(res.data);
-    if (off.status === "ok") setStopped(off.data);
-  };
+  const detect = () => useModelsStore.getState().detectLocal();
   useEffect(() => {
-    let alive = true;
-    void detect(() => alive);
-    return () => {
-      alive = false;
-    };
+    void detect();
   }, []);
 
   // The coding agents for Open in…. With none found, or the look failing, there is

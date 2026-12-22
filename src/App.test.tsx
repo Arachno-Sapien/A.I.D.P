@@ -247,6 +247,12 @@ describe("App", () => {
     expect(commands.discardAttachment).toHaveBeenCalledWith("c".repeat(64));
   });
 
+  it("looks for LM Studio and Jan at start, so Models has them when it opens", () => {
+    vi.mocked(commands.stoppedLocalApps).mockClear();
+    render(<App />);
+    expect(commands.stoppedLocalApps).toHaveBeenCalledTimes(1);
+  });
+
   it("the main surfaces carry the theme hooks", () => {
     const { container } = render(<App />);
     expect(container.firstElementChild?.classList.contains("app-shell")).toBe(true);

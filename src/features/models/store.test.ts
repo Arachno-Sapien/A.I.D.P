@@ -9,6 +9,8 @@ vi.mock("../../lib/bindings", () => ({
     ollamaModels: vi.fn(),
     ollamaPull: vi.fn(),
     ollamaCancelPull: vi.fn(),
+    detectLocalServers: vi.fn(),
+    stoppedLocalApps: vi.fn(),
   },
 }));
 
@@ -30,6 +32,21 @@ describe("useModelsStore", () => {
       selected: null,
       loaded: false,
     });
+  });
+
+  it("keeps the newest look for LM Studio and Jan, whichever ends last", async () => {
+    vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
+    let first = (_: { status: "ok"; data: ("lmStudio" | "jan")[] }) => {};
+    vi.mocked(commands.stoppedLocalApps)
+      .mockReturnValueOnce(new Promise((resolve) => (first = resolve)))
+      .mockResolvedValueOnce({ status: "ok", data: ["jan"] });
+
+    const older = useModelsStore.getState().detectLocal();
+    await useModelsStore.getState().detectLocal();
+    first({ status: "ok", data: ["lmStudio", "jan"] });
+    await older;
+
+    expect(useModelsStore.getState().stoppedApps).toEqual(["jan"]);
   });
 
   it("selects the default chat model", async () => {

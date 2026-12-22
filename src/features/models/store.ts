@@ -5,7 +5,9 @@ import {
   type ChatModel,
   type ConnectionView,
   type Effort,
+  type LocalApp,
   type LocalModelView,
+  type LocalServer,
   type OllamaStatus,
   type PullEvent,
 } from "../../lib/bindings";
@@ -37,6 +39,8 @@ export interface PullProgress {
 
 // Which pull is current, so a late result from a cancelled one can't clear a newer one.
 let pullSeq = 0;
+// Which look for LM Studio and Jan is current, so an older answer can't replace a newer one.
+let detectSeq = 0;
 
 export interface ModelsStore {
   connections: ConnectionView[];
@@ -53,12 +57,19 @@ export interface ModelsStore {
   ollamaError: string | null;
   ollamaLoading: boolean;
 
+  /** LM Studio, Bionic or Jan running on this computer and not yet added. */
+  foundServers: LocalServer[];
+  /** LM Studio or Jan installed with its server off: offered Start (decision 0035). */
+  stoppedApps: LocalApp[];
+
   refresh(): Promise<void>;
   /** Saves the default; on failure puts the old one back and returns why. */
   select(m: SelectedModel): Promise<string | null>;
   /** Saves a model's effort level, then reloads the list; returns why it failed. */
   setEffort(model: ChatModel, effort: Effort | null): Promise<string | null>;
   refreshOllama(): Promise<void>;
+  /** Looks for LM Studio, Bionic and Jan; what was known stays until the answer is in. */
+  detectLocal(): Promise<void>;
   startOllama(): Promise<void>;
   openOllamaDownload(): Promise<void>;
   pullModel(name: string): Promise<void>;
@@ -81,6 +92,8 @@ export const useModelsStore = create<ModelsStore>((set, get) => ({
   pullError: null,
   ollamaError: null,
   ollamaLoading: false,
+  foundServers: [],
+  stoppedApps: [],
 
   refresh: async () => {
     const [connRes, modelsRes] = await Promise.all([
@@ -156,6 +169,17 @@ export const useModelsStore = create<ModelsStore>((set, get) => ({
     // The early refresh must land first, so the synced local models win.
     await early;
     await get().refresh();
+  },
+
+  detectLocal: async () => {
+    const seq = ++detectSeq;
+    const [found, stopped] = await Promise.all([
+      commands.detectLocalServers(),
+      commands.stoppedLocalApps(),
+    ]);
+    if (seq !== detectSeq) return;
+    if (found.status === "ok") set({ foundServers: found.data });
+    if (stopped.status === "ok") set({ stoppedApps: stopped.data });
   },
 
   startOllama: async () => {

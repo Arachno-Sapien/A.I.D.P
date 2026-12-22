@@ -4,6 +4,7 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
+- **2026-12-22 · Windows takes 2 s to refuse a connection to a closed port on 127.0.0.1.** Plain Rust connects wait for it (Node doesn't, so don't measure with Node). A check for a server on this computer needs a short connect limit of its own: `LOCAL_CONNECT` in `connections.rs`.
 - **2026-12-22 · Windows: a program still starting survives closing its terminal.** It misses ConPTY's close message and hangs. `Terminal::ending_children` runs `taskkill /T` first, before the writer or master is dropped: dropping either ends the parent, and the children can't be found any more. A test must answer ConPTY's cursor question (`\x1b[1;1R`) or nothing starts at all, and must count processes: the leftover never runs its script.
 - **2026-12-22 · A terminal's last line may be lost (seen once).** `a_users_command_really_runs_with_quotes_and_and` once missed the output after `&&`; 300 further runs didn't repeat it. Suspect: `tools/pty.rs` closes ConPTY as soon as the program exits. If it fails again, look there first.
 - **2026-12-22 · A Claude Code shell hides Windows search-path bugs.** It sets `NoDefaultCurrentDirectoryInExePath=1`, which the app doesn't have, so `cmd.exe` there never picks up a program from the current folder. Run such tests with `env -u NoDefaultCurrentDirectoryInExePath cargo test …`.

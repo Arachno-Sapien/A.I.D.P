@@ -46,6 +46,7 @@ function App() {
 
   useEffect(() => {
     void useModelsStore.getState().refreshOllama();
+    void useModelsStore.getState().detectLocal();
     // One quiet update check, a little after start, when the setting allows it.
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;

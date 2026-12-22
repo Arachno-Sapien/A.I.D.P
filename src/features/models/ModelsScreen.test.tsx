@@ -44,10 +44,27 @@ describe("ModelsScreen", () => {
     // LocalPanel asks Ollama again when it opens; that is its own test's business.
     useModelsStore.setState({
       loadError: null,
+      foundServers: [],
+      stoppedApps: [],
       refreshOllama: vi.fn().mockResolvedValue(undefined),
     });
     vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
     vi.mocked(commands.stoppedLocalApps).mockResolvedValue({ status: "ok", data: [] });
+  });
+
+  it("shows what is known of LM Studio and Jan at once, and corrects it when the new look is in", async () => {
+    let answer = (_: { status: "ok"; data: ("lmStudio" | "jan")[] }) => {};
+    vi.mocked(commands.stoppedLocalApps).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    useModelsStore.setState({ stoppedApps: ["lmStudio", "jan"] });
+    render(<ModelsScreen />);
+
+    // Without waiting for anything.
+    expect(screen.getByRole("heading", { name: "LM Studio" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Open Jan" })).toBeDefined();
+
+    answer({ status: "ok", data: ["jan"] });
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "LM Studio" })).toBeNull());
+    expect(screen.getByRole("button", { name: "Open Jan" })).toBeDefined();
   });
 
   it("offers Start for LM Studio installed with its server off, then checks again", async () => {

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **No more wait for LM Studio and Jan:** their cards on the Models screen appeared about 1.5 seconds late when their servers were off. They are now looked for when the app starts, and the check itself takes about 0.3 seconds.
+
 ## [0.1.0-rc.19] - 2026-12-22
 
 ### Added

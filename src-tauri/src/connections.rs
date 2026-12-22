@@ -61,9 +61,15 @@ pub struct LocalServer {
     pub needs_key: bool,
 }
 
+/// A server on this computer takes a connection within milliseconds. Windows needs two
+/// seconds to say that nobody listens on a port, which is too long to wait for.
+const LOCAL_CONNECT: std::time::Duration = std::time::Duration::from_millis(300);
+
 /// One quick, keyless look at a local server's model list. None when it is not
 /// running, or what answers is not an OpenAI-compatible server.
 async fn probe_local_server(http: &reqwest::Client, c: &LocalCandidate<'_>) -> Option<LocalServer> {
+    let connect = tokio::net::TcpStream::connect(server_address(c.base_url)?);
+    tokio::time::timeout(LOCAL_CONNECT, connect).await.ok()?.ok()?;
     let resp = http
         .get(format!("{}/models", c.base_url))
         .timeout(std::time::Duration::from_millis(1500))

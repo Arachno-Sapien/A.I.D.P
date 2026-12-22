@@ -802,6 +802,34 @@ async fn stopped_lists_installed_apps_whose_server_is_down() {
     assert_eq!(services.stopped_local_apps(&[LocalApp::LmStudio], &candidates).await, vec![]);
 }
 
+/// Windows takes two seconds to say that nobody listens on a port. The Models screen
+/// shows its Stopped cards after this check, so it must not wait for that.
+#[tokio::test]
+async fn a_server_that_is_off_is_noticed_at_once_and_a_slow_one_still_found() {
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let off = format!("http://{}/v1", free.local_addr().unwrap());
+    drop(free);
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let start = std::time::Instant::now();
+    let candidates = [LocalCandidate { preset: "jan", label: "Jan", base_url: &off }];
+    assert_eq!(services.stopped_local_apps(&[LocalApp::Jan], &candidates).await, vec![LocalApp::Jan]);
+    assert!(start.elapsed() < std::time::Duration::from_millis(900), "{:?}", start.elapsed());
+
+    let slow = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/models"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(std::time::Duration::from_millis(700))
+                .set_body_json(json!({"data": [{"id": "m"}]})),
+        )
+        .mount(&slow)
+        .await;
+    let url = format!("{}/v1", slow.uri());
+    let candidates = [LocalCandidate { preset: "jan", label: "Jan", base_url: &url }];
+    assert_eq!(services.detect_local_servers(&candidates).await.len(), 1);
+}
+
 /// Live: LM Studio's server is off, Start runs the real `lms server start`, and
 /// it answers again; never in CI.
 /// Run: lms server stop, then cargo test --test connections live_start -- --ignored --nocapture
