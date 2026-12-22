@@ -186,7 +186,11 @@ pub fn specs() -> Vec<ToolSpec> {
 }
 
 pub fn specs_for(command_timeout: Duration) -> Vec<ToolSpec> {
-    let shell = if cfg!(windows) { "cmd.exe on Windows" } else { "sh" };
+    let shell = if cfg!(windows) {
+        "cmd.exe on Windows, where a program or script in the folder itself needs .\\ in front (.\\gradlew)"
+    } else {
+        "sh"
+    };
     let run_command_desc = format!(
         "Run a shell command in the project folder, for example the tests. Runs with {shell}, no input, stopped after {} seconds. The user sees the exact command and may be asked to approve it first. Returns the exit code and the end of the output. For anything that keeps running, such as a dev server, use start_server.",
         command_timeout.as_secs()
@@ -341,7 +345,7 @@ pub fn hyper_system(folder: &str) -> String {
     let os = std::env::consts::OS;
     let (shell, install) = if cfg!(windows) {
         (
-            "cmd.exe (for PowerShell: powershell -NoProfile -Command \"...\")",
+            "cmd.exe (for PowerShell: powershell -NoProfile -Command \"...\"; a program or script in the current folder needs .\\ in front)",
             "Install programs with winget, adding --silent --accept-package-agreements --accept-source-agreements. To open a file, program or web address for the user, run explorer followed by it; its exit code is always 1.",
         )
     } else {

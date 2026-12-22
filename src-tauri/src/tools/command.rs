@@ -165,6 +165,9 @@ pub(crate) fn shell_command(command: &str) -> std::process::Command {
     if cfg!(windows) {
         let mut c = std::process::Command::new("cmd.exe");
         c.args(["/D", "/S", "/C"]);
+        // cmd.exe looks in the current folder before PATH, so a `git.cmd` in the open
+        // folder would run in place of the `git` the user approved (decision 0043).
+        c.env("NoDefaultCurrentDirectoryInExePath", "1");
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -271,3 +274,31 @@ pub async fn run_command(
     Ok(finished(None, &out, &err, true, output_limit))
 }
 
+
+#[cfg(all(test, windows))]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_planted_in_the_folder_does_not_run_by_its_bare_name() {
+        const GUARD: &str = "NoDefaultCurrentDirectoryInExePath";
+        let dir = std::env::temp_dir().join(format!("aidp-planted-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aidp-planted.cmd"), "@echo planted-ran\r\n").unwrap();
+        let ran = |command: &str| {
+            let mut c = shell_command(command);
+            // A shell that sets it for its children (Claude Code's does) must not hide a miss.
+            if !c.get_envs().any(|(name, _)| name == GUARD) {
+                c.env_remove(GUARD);
+            }
+            let out = c.current_dir(&dir).output().unwrap().stdout;
+            String::from_utf8_lossy(&out).contains("planted-ran")
+        };
+        let (bare, chained, by_path) =
+            (ran("aidp-planted"), ran("echo x && aidp-planted"), ran(".\\aidp-planted"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(by_path, "a program of the folder still runs by its path");
+        assert!(!bare && !chained, "bare {bare}, chained {chained}");
+    }
+}

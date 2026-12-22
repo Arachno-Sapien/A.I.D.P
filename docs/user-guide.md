@@ -257,6 +257,7 @@ Open the **Settings** tab in the top navigation:
 | **"The provider rejected the API key."** | Invalid or expired API key. | Go to **Models**, click **Replace key** on the connection, and enter a valid key. |
 | **"The provider doesn't know this model."** | The model was renamed, removed, or requires special access. | Go to **Models**, click **Choose models** on the connection, and choose an available model. |
 | **"This conversation is too long for the model."** | Conversation exceeded model's context window. | Click **+ New chat** in Chat, or click **Clear** in the workspace AI panel to start fresh. |
+| **"… is not recognized as an internal or external command"** for a script in your folder (Windows). | For safety, a command's plain name only finds installed programs, never files in the open folder. | Put `.\` in front, for example `.\gradlew build`. In a `package.json` script, change it there. |
 | **Agent switch is disabled.** | The selected model does not support tool calling. | Switch to a model that supports tools (e.g. `qwen2.5-coder:1.5b` or newer cloud models), or use standard workspace chat. |
 | **"Windows protected your PC" when installing.** | The installer isn't code-signed yet. | Click **More info**, then **Run anyway**. |
 | **macOS won't open the app, or says it "is damaged".** | The app isn't notarized yet. | Use **Open Anyway** in **System Settings → Privacy & Security**, or run `xattr -dr com.apple.quarantine /Applications/A.I.D.P.app` (see Install). |

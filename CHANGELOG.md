@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.17] - 2026-12-22
+
+### Security
+- **Approved commands can't be swapped by a folder (Windows):** a project folder with its own `git.cmd`, for example, could have it run in place of the `git` in a command you approved. A plain name now only finds installed programs. To run a script in the folder itself, the command needs `.\` in front, such as `.\gradlew build`; a command like that you had always allowed asks once more.
+
 ### Added
 - **Open a local model in Claude Code, Codex or OpenCode:** **Open in…** on a downloaded Ollama model starts the coding agent on it, in a terminal tab of its own in your project folder. A.I.D.P gives the model the long context these agents need, which Ollama doesn't do by itself on most graphics cards. The agent asks for permission in its own way; A.I.D.P's approval cards don't cover it.
 
