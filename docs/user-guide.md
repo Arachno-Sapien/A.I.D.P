@@ -191,7 +191,7 @@ You can tell models once how you want them to work, instead of repeating it in e
 
 **Project instructions (the opened folder).** Many projects have an `AGENTS.md` file that tells AI tools how the project works. A.I.D.P looks for `AGENTS.md` at the top of the folder, or `CLAUDE.md` when there is none. Nothing in it is followed until you say yes.
 1. The AI panel asks above the message box. **Read it** opens the file. **Follow** or **Don't follow** is your answer, kept for that folder.
-2. After that, the **Follow AGENTS.md** (or **Follow CLAUDE.md**) tick box in the AI panel changes your answer.
+2. After that, the **Follow AGENTS.md** (or **Follow CLAUDE.md**) tick box in the AI panel changes your answer. If you had said no and the file has changed since, ticking it asks you again first.
 3. If a file you said yes to changes (a pull, another program or the agent itself), it isn't followed until you say yes to the new text.
 4. A file with hidden characters is never followed, and the panel says so.
 

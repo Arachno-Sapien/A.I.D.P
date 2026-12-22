@@ -4,7 +4,7 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
-- **2026-12-23 · Project instructions are the top file only.** No nested `AGENTS.md`, no `@` imports. An `AGENTS.md` that counts as no file (blank, not UTF-8, holds a private key, leads outside) lets `CLAUDE.md` be offered instead.
+- **2026-12-23 · Project instructions are the top file only.** No nested `AGENTS.md`, no `@` imports. An `AGENTS.md` that counts as no file (blank, not UTF-8, holds a private key, leads outside) lets `CLAUDE.md` be offered instead. If the file disappears and returns with other text while the question is on screen, the question doesn't say that it changed.
 - **2026-12-23 · Edit leaves attachment files behind for a while.** Files of messages removed by Edit stay until the next start or until a chat is deleted.
 - **2026-12-23 · Export's save dialog and file write have no automated test.** Check them by hand after changing `export_chat` in `commands/history.rs`.
 - **2026-12-22 · Windows takes 2 s to refuse a connection to a closed port on 127.0.0.1.** Plain Rust connects wait for it (Node doesn't, so don't measure with Node). A check for a server on this computer needs a short connect limit of its own: `LOCAL_CONNECT` in `connections.rs`.

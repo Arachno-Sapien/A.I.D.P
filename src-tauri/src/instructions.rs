@@ -137,7 +137,8 @@ pub fn project(services: &Services, root: &Path) -> Result<Option<ProjectInstruc
     Ok(load(services, root)?.map(|(found, _)| found))
 }
 
-/// Saves the user's yes or no to the text whose `hash` they were shown.
+/// Saves the user's yes or no to the text whose `hash` they were shown. A yes after
+/// a no to other text saves nothing and forgets the no, so the question is asked.
 pub fn follow(
     services: &Services,
     root: &Path,
@@ -159,7 +160,13 @@ pub fn follow(
         });
     }
     let mut all = answers(services).map_err(storage)?;
-    all.insert(display_path(root), Answer { hash: found.hash, follow });
+    let folder = display_path(root);
+    // A no stays quiet when the file changes, so nobody was told this text is new.
+    if follow && all.get(&folder).is_some_and(|a| !a.follow && a.hash != found.hash) {
+        all.remove(&folder);
+    } else {
+        all.insert(folder, Answer { hash: found.hash, follow });
+    }
     let json = serde_json::to_string(&all).map_err(|e| WorkspaceError::Storage {
         message: e.to_string(),
     })?;

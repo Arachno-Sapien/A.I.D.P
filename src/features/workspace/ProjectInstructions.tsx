@@ -5,12 +5,18 @@ const BUTTON =
   "px-2 py-1 rounded text-[11px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 cursor-pointer";
 
 const BOX_ID = "follow-instructions";
+const READ_ID = "read-instructions";
 
-/** The answer's buttons give way to a tick box, so the keyboard goes there. */
+/**
+ * The buttons and the tick box take each other's place, so the keyboard goes to the
+ * one now there: a tick can bring the question back.
+ */
 async function answer(follow: boolean) {
   await useWorkspaceStore.getState().followInstructions(follow);
   // After React has drawn the box.
-  setTimeout(() => document.getElementById(BOX_ID)?.focus());
+  setTimeout(() =>
+    (document.getElementById(BOX_ID) ?? document.getElementById(READ_ID))?.focus(),
+  );
 }
 
 /** The question about the folder's AGENTS.md, above the message box (decision 0046). */
@@ -19,7 +25,7 @@ export function ProjectInstructions() {
   const found = useWorkspaceStore((s) => s.instructions);
   const error = useWorkspaceStore((s) => s.instructionsError);
   const rewritten = useWorkspaceStore((s) => s.instructionsRewritten);
-  const { loadInstructions, openFile } = useWorkspaceStore.getState();
+  const { loadInstructions, readInstructions } = useWorkspaceStore.getState();
 
   // The file may have changed while the user was in another program.
   useEffect(() => {
@@ -48,10 +54,21 @@ export function ProjectInstructions() {
               : `This folder has ${found.file === "AGENTS.md" ? "an" : "a"} ${found.file}: instructions for AI tools.`}
           </p>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" className={BUTTON} onClick={() => void openFile(found.file)}>
+            <button
+              id={READ_ID}
+              type="button"
+              className={BUTTON}
+              onClick={() => void readInstructions()}
+            >
               Read it
             </button>
-            <button type="button" className={BUTTON} onClick={() => void answer(true)}>
+            {/* New for each text: a press that began before the text changed isn't a click. */}
+            <button
+              key={found.hash}
+              type="button"
+              className={BUTTON}
+              onClick={() => void answer(true)}
+            >
               Follow
             </button>
             <button type="button" className={BUTTON} onClick={() => void answer(false)}>
@@ -82,7 +99,7 @@ export function FollowInstructions() {
         id={BOX_ID}
         type="checkbox"
         checked={found.state === "followed"}
-        onChange={(e) => void useWorkspaceStore.getState().followInstructions(e.target.checked)}
+        onChange={(e) => void answer(e.target.checked)}
         className="rounded bg-neutral-800 border-neutral-700 text-neutral-100 focus:ring-0 focus:ring-offset-0 cursor-pointer"
       />
       <span className="font-medium">Follow {found.file}</span>

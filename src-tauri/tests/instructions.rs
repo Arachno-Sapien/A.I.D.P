@@ -450,3 +450,27 @@ fn a_file_and_instructions_with_emoji_are_taken() {
     assert_eq!(state(&services, dir.path()), Some(InstructionsState::Followed));
     services.set_custom_instructions("\u{26A0}\u{FE0F} Be brief.").unwrap();
 }
+
+/// A no stays quiet when the file changes, so a later yes may be to text nobody
+/// was told about: that one asks instead of following.
+#[test]
+fn a_yes_after_a_no_to_older_text_asks_first() {
+    let services = services();
+    let dir = TempDir::new();
+    let root = dir.path();
+    dir.write("AGENTS.md", "one");
+    follow(&services, root, false);
+    dir.write("AGENTS.md", "two");
+    assert_eq!(state(&services, root), Some(InstructionsState::Off));
+
+    follow(&services, root, true);
+    assert_eq!(state(&services, root), Some(InstructionsState::New));
+    assert_eq!(instructions::for_prompt(&services, Some(root), None), "");
+    follow(&services, root, true);
+    assert_eq!(state(&services, root), Some(InstructionsState::Followed));
+
+    // Unchanged since the no: the yes is to the text they turned down.
+    follow(&services, root, false);
+    follow(&services, root, true);
+    assert_eq!(state(&services, root), Some(InstructionsState::Followed));
+}

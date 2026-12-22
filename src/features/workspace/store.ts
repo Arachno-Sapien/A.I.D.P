@@ -122,6 +122,8 @@ export interface WorkspaceStore {
   /** The text changed while the question was on screen, so it may not be what was read. */
   instructionsRewritten: boolean;
   loadInstructions(): Promise<void>;
+  /** Shows the folder's file as it is on disk, which is what gets followed. */
+  readInstructions(): Promise<void>;
   /** Yes or no to the text the UI was last told about. */
   followInstructions(follow: boolean): Promise<void>;
 
@@ -315,6 +317,22 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       set({ instructionsRewritten: true });
     }
     set({ instructions: next });
+  },
+
+  readInstructions: async () => {
+    const file = get().instructions?.file;
+    if (!file) return;
+    set({ instructionsError: null });
+    // A tab opened earlier may hold text from before the file changed.
+    await get().reloadIfClean(file);
+    await get().openFile(file);
+    // A review diff would be shown in the editor's place.
+    set({ reviewDiff: null });
+    if (get().tabs.find((t) => t.path === file)?.dirty) {
+      set({
+        instructionsError: `You have unsaved changes in ${file}. A.I.D.P follows the saved file.`,
+      });
+    }
   },
 
   followInstructions: async (follow) => {
@@ -920,6 +938,8 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
 /** After a write: the folder's instructions are asked for again if it was theirs. */
 export function noteInstructionsWrite(path: string) {
   if (/^(agents|claude)\.md$/i.test(path)) {
+    // A note about unsaved changes is out of date now.
+    useWorkspaceStore.setState({ instructionsError: null });
     void useWorkspaceStore.getState().loadInstructions();
   }
 }
