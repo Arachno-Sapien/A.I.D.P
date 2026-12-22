@@ -72,7 +72,11 @@ pub fn command(ollama: &Path, harness: Harness, model: &str) -> CommandBuilder {
     cmd.args(["launch", harness.program(), "--model", model]);
     // A.I.D.P's own Ollama, whatever the user's variable points at.
     cmd.env("OLLAMA_HOST", OLLAMA_URL.trim_start_matches("http://"));
-    if !cfg!(windows) {
+    if cfg!(windows) {
+        // cmd.exe looks for programs in the open folder first, and npm's `codex.cmd`
+        // runs a bare `node`: a folder could plant one.
+        cmd.env("NoDefaultCurrentDirectoryInExePath", "1");
+    } else {
         cmd.env("TERM", "xterm-256color");
     }
     cmd

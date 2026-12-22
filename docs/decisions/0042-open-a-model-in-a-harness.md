@@ -34,3 +34,5 @@ Tried on the dev machine (2026-12-22, Ollama 0.40.21, Claude Code 2.1.335, RTX 3
 ## Security
 
 A harness is the user's own program, started by the user's click, like a command typed in the terminal. Its own prompts decide what it may do: A.I.D.P's approval cards, diffs, secret-file filter and one-folder rule don't cover it, and a line above it says so. The model can't start one. No key is involved.
+
+On Windows, `cmd.exe` looks for programs in the current folder first, and npm's `codex.cmd` runs a bare `node`, so an opened folder with its own `node.cmd` would have run it before Codex asked anything (reproduced 2026-12-22). `NoDefaultCurrentDirectoryInExePath=1` stops that. The harness's own commands inherit it: in `cmd.exe`, a script in the folder then needs `.\` in front.

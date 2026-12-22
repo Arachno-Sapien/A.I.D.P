@@ -154,10 +154,32 @@ fn a_harness_starts_through_ollama_with_fixed_arguments() {
             assert!(argv.iter().all(|a| !a.contains(flag)), "{argv:?}");
         }
         assert_eq!(cmd.get_env("OLLAMA_HOST").unwrap(), "127.0.0.1:11434");
-        if !cfg!(windows) {
+        if cfg!(windows) {
+            assert_eq!(cmd.get_env("NoDefaultCurrentDirectoryInExePath").unwrap(), "1");
+        } else {
             assert_eq!(cmd.get_env("TERM").unwrap(), "xterm-256color");
         }
     }
+}
+
+/// npm's `codex.cmd` runs a bare `node`, which cmd.exe looks for in the open folder first.
+#[cfg(windows)]
+#[test]
+fn a_harness_does_not_run_programs_planted_in_the_folder() {
+    let temp = TempDir::new();
+    std::fs::write(temp.path().join("aidp-planted.cmd"), "@echo planted-ran\r\n").unwrap();
+    let harness = command(Path::new("ollama"), Harness::Codex, "m");
+    let guard = "NoDefaultCurrentDirectoryInExePath";
+    let run = |value: Option<&std::ffi::OsStr>| {
+        let mut cmd = std::process::Command::new("cmd.exe");
+        cmd.args(["/D", "/C", "aidp-planted"]).current_dir(temp.path()).env_remove(guard);
+        if let Some(value) = value {
+            cmd.env(guard, value);
+        }
+        String::from_utf8_lossy(&cmd.output().unwrap().stdout).contains("planted-ran")
+    };
+    assert!(run(None), "without the guard it runs, or this test proves nothing");
+    assert!(!run(harness.get_env(guard)));
 }
 
 fn shell() -> CommandBuilder {

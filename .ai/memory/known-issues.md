@@ -4,6 +4,7 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
+- **2026-12-22 · A Claude Code shell hides Windows search-path bugs.** It sets `NoDefaultCurrentDirectoryInExePath=1`, which the app doesn't have, so `cmd.exe` there never picks up a program from the current folder. Run such tests with `env -u NoDefaultCurrentDirectoryInExePath cargo test …`.
 - **2026-12-22 · Trying the dev app without touching the user's data.** Build with `TAURI_CONFIG='{"identifier":"com.aidp.desktop.trial"}' cargo build`, run `npm run dev`, then start `target/debug/aidp.exe` with `USERPROFILE` set to a throwaway folder that has `AppData/Roaming` and `AppData/Local` (without them setup panics with "unknown path"). `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9223` lets a script drive it. Rebuild without `TAURI_CONFIG` afterwards.
 - **2026-12-22 · Text written to a terminal before its program starts doesn't last.** Harnesses clear the screen. Anything the user must be able to read goes outside the terminal.
 - **2026-12-05 · `cargo test` can hit "Access is denied" on `target/debug/aidp.exe` with no app running.** Right after a version bump rebuilt the exe, nothing held it (no `aidp.exe` process) and a plain rerun passed; likely an antivirus scan of the new file. Check for a running `aidp.exe` or `tauri dev` first (entry from 2026-10-29); if there is none, rerun.
