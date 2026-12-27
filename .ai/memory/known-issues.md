@@ -4,6 +4,7 @@ Bugs, gotchas, and approaches that failed. Newest first. If you hit one of the "
 
 ## Seen in this repo
 
+- **2026-12-27 · CI can go red with no fault in the commit.** CI installs the newest stable Rust; the dev machine had 1.99.1. Rust 1.101.0 (2026-12-22) made clippy refuse items after a test module (`ollama/mod.rs`), so clippy failed in CI on a commit that was clean here. Compare `rustc --version` with the version in the CI log first. Keep `mod tests` last in each file.
 - **2026-12-23 · Project instructions are the top file only.** No nested `AGENTS.md`, no `@` imports. An `AGENTS.md` that counts as no file (blank, not UTF-8, holds a private key, leads outside) lets `CLAUDE.md` be offered instead. If the file disappears and returns with other text while the question is on screen, the question doesn't say that it changed.
 - **2026-12-23 · Edit leaves attachment files behind for a while.** Files of messages removed by Edit stay until the next start or until a chat is deleted.
 - **2026-12-23 · Export's save dialog and file write have no automated test.** Check them by hand after changing `export_chat` in `commands/history.rs`.
