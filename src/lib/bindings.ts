@@ -503,9 +503,13 @@ export type ProjectInstructions = {
 
 export type ProviderError = ProviderError_Serialize | ProviderError_Deserialize;
 
-export type ProviderError_Deserialize = { kind: "invalidKey" } | { kind: "rateLimited"; retryAfterSecs?: number | null } | { kind: "modelNotFound" } | { kind: "contextTooLong" } | { kind: "offline" } | { kind: "provider"; message: string } | { kind: "cancelled" };
+export type ProviderError_Deserialize = { kind: "invalidKey" } | { kind: "rateLimited"; retryAfterSecs?: number | null } | { kind: "modelNotFound" } | { kind: "contextTooLong" } | { kind: "offline" } | { kind: "provider"; message: string } | 
+/**  The agent loop's own, not a provider's: the run used every step it may take. */
+{ kind: "stepLimit"; steps: number } | { kind: "cancelled" };
 
-export type ProviderError_Serialize = { kind: "invalidKey" } | { kind: "rateLimited"; retryAfterSecs: number | null } | { kind: "modelNotFound" } | { kind: "contextTooLong" } | { kind: "offline" } | { kind: "provider"; message: string } | { kind: "cancelled" };
+export type ProviderError_Serialize = { kind: "invalidKey" } | { kind: "rateLimited"; retryAfterSecs: number | null } | { kind: "modelNotFound" } | { kind: "contextTooLong" } | { kind: "offline" } | { kind: "provider"; message: string } | 
+/**  The agent loop's own, not a provider's: the run used every step it may take. */
+{ kind: "stepLimit"; steps: number } | { kind: "cancelled" };
 
 export type PullEvent = { event: "progress"; data: {
 	status: string,
@@ -639,6 +643,8 @@ export type Usage_Deserialize = {
 	tokensOut?: number | null,
 	/**  The provider took the request but ignored the effort setting. */
 	effortIgnored?: boolean,
+	/**  The reply reached its length limit: its text is real, but not all of it. */
+	cutOff?: boolean,
 };
 
 export type Usage_Serialize = {
@@ -646,6 +652,8 @@ export type Usage_Serialize = {
 	tokensOut: number | null,
 	/**  The provider took the request but ignored the effort setting. */
 	effortIgnored: boolean,
+	/**  The reply reached its length limit: its text is real, but not all of it. */
+	cutOff: boolean,
 };
 
 export type WorkspaceError = { kind: "noFolder" } | { kind: "outsideFolder" } | { kind: "notFound" } | { kind: "alreadyExists" } | 

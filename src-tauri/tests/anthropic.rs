@@ -1205,3 +1205,104 @@ async fn anthropic_thinking_used_the_whole_reply() {
         other => panic!("unexpected {other:?}"),
     }
 }
+
+fn tool_req() -> ChatRequest {
+    let mut r = req();
+    r.tools = vec![ToolSpec {
+        name: "read_file".to_string(),
+        description: "Read a file".to_string(),
+        schema: json!({"type": "object", "properties": {}}),
+    }];
+    r
+}
+
+#[tokio::test]
+async fn agent_requests_are_cached_and_cached_tokens_count() {
+    let server = MockServer::start().await;
+    let body = events(&[
+        (
+            "message_start",
+            r#"{"type":"message_start","message":{"usage":{"input_tokens":10,"cache_read_input_tokens":90,"cache_creation_input_tokens":5}}}"#,
+        ),
+        ("message_stop", r#"{"type":"message_stop"}"#),
+    ]);
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body))
+        .mount(&server)
+        .await;
+    let p = test_provider(&server);
+    let (channel, _) = capture();
+    let reply = p.stream_chat(tool_req(), channel, CancellationToken::new()).await.unwrap();
+    assert_eq!(reply.usage.tokens_in, Some(105));
+    let (channel, _) = capture();
+    p.stream_chat(req(), channel, CancellationToken::new()).await.unwrap();
+
+    let sent = sent_bodies(&server).await;
+    assert_eq!(sent[0]["cache_control"], json!({"type": "ephemeral"}));
+    // A plain chat message may never be followed up: storing it would only cost more.
+    assert!(sent[1].get("cache_control").is_none());
+}
+
+#[tokio::test]
+async fn cache_control_refused_by_name_is_dropped_once() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .and(body_partial_json(json!({ "cache_control": { "type": "ephemeral" } })))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "type": "error",
+            "error": {"type": "invalid_request_error", "message": "cache_control: Extra inputs are not permitted"}
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ok_stop())
+        .mount(&server)
+        .await;
+    let p = test_provider(&server);
+    let mut request = tool_req();
+    request.local.effort = Some(Effort::Low);
+    let (channel, _) = capture();
+    let reply = p.stream_chat(request, channel, CancellationToken::new()).await.unwrap();
+
+    assert!(!reply.usage.effort_ignored);
+    let sent = sent_bodies(&server).await;
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1].get("cache_control").is_none());
+    assert_eq!(sent[1]["output_config"], json!({"effort": "low"}));
+}
+
+/// Not an error: an error would leave the text out of what the model gets next.
+#[tokio::test]
+async fn a_text_reply_cut_by_the_limit_is_kept_and_says_so() {
+    let server = MockServer::start().await;
+    let body = events(&[
+        (
+            "content_block_start",
+            r#"{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+        ),
+        (
+            "content_block_delta",
+            r#"{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Half an ans"}}"#,
+        ),
+        (
+            "message_delta",
+            r#"{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}"#,
+        ),
+        ("message_stop", r#"{"type":"message_stop"}"#),
+    ]);
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body))
+        .mount(&server)
+        .await;
+    let p = test_provider(&server);
+    let (channel, log) = capture();
+    let reply = p.stream_chat(req(), channel, CancellationToken::new()).await.unwrap();
+
+    assert_eq!(deltas(&log), ["Half an ans"]);
+    assert!(reply.usage.cut_off);
+}

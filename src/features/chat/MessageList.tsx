@@ -290,6 +290,11 @@ const MessageItem = memo(function MessageItem({
                     This model ignored the effort level, so it's now off for this model.
                   </div>
                 )}
+                {msg.cutOff && (
+                  <div className="text-xs text-neutral-400 mt-2">
+                    This reply reached its length limit and was cut off. Send a message to let it continue.
+                  </div>
+                )}
                 {msg.status === "stopped" && (
                   <div className="text-xs text-neutral-400 mt-2">Stopped</div>
                 )}

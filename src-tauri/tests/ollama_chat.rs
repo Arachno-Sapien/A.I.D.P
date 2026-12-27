@@ -733,3 +733,28 @@ async fn ollama_thinking_used_the_whole_reply() {
         other => panic!("{other:?}"),
     }
 }
+
+#[tokio::test]
+async fn a_text_reply_cut_by_the_limit_is_kept_and_says_so() {
+    let server = MockServer::start().await;
+    let half = r#"{"message":{"role":"assistant","content":"Half"},"done":false}"#;
+    for (end, cut_off) in [
+        (r#"{"done":true,"done_reason":"length"}"#, true),
+        (r#"{"done":true,"done_reason":"stop"}"#, false),
+    ] {
+        server.reset().await;
+        Mock::given(method("POST"))
+            .and(path("/api/chat"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(ndjson(&[half, end])))
+            .mount(&server)
+            .await;
+        let adapter = OllamaChat::new(reqwest::Client::new(), server.uri());
+        let (ch, log) = capture();
+        let reply = adapter
+            .stream_chat(base_req(), ch, CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(deltas(&log), ["Half"]);
+        assert_eq!(reply.usage.cut_off, cut_off, "{end}");
+    }
+}

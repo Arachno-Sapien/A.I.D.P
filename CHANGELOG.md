@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Cheaper agent runs on Claude:** with an Anthropic connection, the repeated part of an agent run is now read from Anthropic's prompt cache instead of being paid in full at every step.
+
+### Fixed
+- **Agent runs on the newest Claude models:** a run could stop with an error after an outside tool server started, or after a long Hyper Mode task dropped its oldest steps.
+- **A cut-off reply says so:** with every kind of model, a reply that reached its length limit looked finished. A line under it now says it was cut off, and the text stays in the conversation so the model can go on from it.
+- **"Send a message to let it continue" now works:** when a task used up its steps (25, or 200 in Hyper Mode), the next message reached a model that knew nothing of them. It now gets a list of what was done and what was written. The message no longer blames the provider.
+- **Tools described as they work:** the model was told that you approve every edit, also with Review at end and in Hyper Mode, and Hyper Mode named a tool that wasn't there when no outside tool server was connected.
+
 ## [0.1.0-rc.20] - 2026-12-23
 
 ### Added

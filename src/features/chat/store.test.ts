@@ -34,6 +34,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 import { commands } from "../../lib/bindings";
 import { useModelsStore } from "../models/store";
 import { createChatStore, useChatStore, type UiMessage } from "./store";
+import { fromStored } from "./persist";
 
 describe("useChatStore", () => {
   beforeEach(() => {
@@ -94,6 +95,22 @@ describe("useChatStore", () => {
     expect(useChatStore.getState().messages[0]?.effortIgnored).toBe(true);
     const saved = vi.mocked(commands.appendMessage).mock.lastCall?.[1];
     expect(JSON.parse(saved!.contentParts).effortIgnored).toBe(true);
+  });
+
+  it("a reply cut off by its length limit stays a finished reply and says so", () => {
+    useChatStore.setState({
+      conversationId: 7,
+      messages: [{ id: "1", role: "assistant", text: "Half", status: "streaming" }],
+      streaming: true,
+    });
+    useChatStore.getState().applyEvent("1", {
+      event: "done",
+      data: { tokensIn: 1, tokensOut: 1, cutOff: true },
+    });
+    // Only finished and stopped replies go along with the next message.
+    expect(useChatStore.getState().messages[0]).toMatchObject({ status: "complete", cutOff: true });
+    const saved = vi.mocked(commands.appendMessage).mock.lastCall?.[1];
+    expect(fromStored(saved!.contentParts).cutOff).toBe(true);
   });
 
   it("refreshes the models when a reply says its effort was ignored", () => {
@@ -967,6 +984,37 @@ describe("attachments", () => {
       expect(msgs[4]).toMatchObject({ role: "assistant", modelName: "Model Two", parts: [], request: { agent: true, reviewAtEnd: true } });
       expect(useModelsStore.getState().selected).toEqual({ connectionId: 2, modelId: "m2" });
       expect(commands.setDefaultModel).toHaveBeenCalledWith(2, "m2");
+    });
+
+    /** The task above, ended by the step limit instead of an error. */
+    const outOfSteps = (...after: UiMessage[]): UiMessage[] => [
+      ...failedTask.slice(0, 3),
+      { ...failedTask[3], error: { kind: "stepLimit", steps: 25 } },
+      ...after,
+    ];
+
+    it("a message after the step limit carries on from what the run did", async () => {
+      useChatStore.setState({ messages: outOfSteps() });
+      await useChatStore.getState().send("go on", { connectionId: 1, modelId: "m1" }, { agent: true });
+
+      const history = vi.mocked(commands.runAgent).mock.calls[0][3];
+      expect(history.map((h) => h.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+      expect(history[3].content).toContain("Model One started on this and used up its 25 steps for one message.");
+      expect(history[3].content).toContain("- Ran `npm test` (exit code 0)");
+      expect(history[3].content).toContain("What it wrote:\nStarting.");
+      expect(history[4].content).toBe("go on");
+    });
+
+    it("a reply that took over after the step limit is sent as one turn with it", async () => {
+      const tookOver: UiMessage = { id: "a2", role: "assistant", text: "Finished it.", status: "complete" };
+      useChatStore.setState({ messages: outOfSteps(tookOver) });
+      await useChatStore.getState().send("thanks", { connectionId: 1, modelId: "m1" }, { agent: true });
+
+      // Some local models refuse two assistant messages in a row.
+      const history = vi.mocked(commands.runAgent).mock.calls[0][3];
+      expect(history.map((h) => h.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+      expect(history[3].content).toContain("used up its 25 steps");
+      expect(history[3].content).toMatch(/\n\nFinished it\.$/);
     });
 
     it("asks a plain chat again as it was, when the failed reply has nothing to hand over", async () => {

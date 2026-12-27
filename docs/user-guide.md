@@ -290,6 +290,8 @@ Open the **Settings** tab in the top navigation:
 | Symptom | Cause | Solution |
 | --- | --- | --- |
 | **A reply fails because of a limit or an error.** | The provider is rate limiting you, your quota ran out, or the provider is down. | Use **Retry with** under the error to carry on with another model. |
+| **"This reply reached its length limit and was cut off."** | The model ran out of room for one reply. | What it wrote is kept. Send a message such as "go on" and it carries on from there. |
+| **"The model used 25 tool steps without finishing."** | A task may take 25 steps for one message, or 200 in **Hyper Mode**. | Send a message such as "go on": the model gets a list of what was done and what it wrote, and carries on. Or use **Retry with** to hand it to another model. |
 | **The AI says it can't run commands or add tools.** | It answered as ordinary chat, because **Hyper Mode** (or **Agent** in Workspace) was off when you sent the message. | Turn it on, check the button is yellow, and send the message again. |
 | **Hyper Mode is greyed out.** | The model you picked can't use tools, or a reply is still running. | Pick a model that can use tools, or wait for the reply to finish. |
 | **"Can't reach the provider. Check your internet connection, or start Ollama on the Models page."** | Network disconnected or Ollama server is stopped. | Check your internet connection for cloud models. For local models, go to **Models** and click **Start** under Ollama. |

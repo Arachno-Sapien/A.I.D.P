@@ -127,16 +127,16 @@ pub trait ModelProvider: Send + Sync {
 | `anthropic.rs` | Claude models. System prompt sits outside the message list; different stream events |
 | `ollama_chat.rs` | Local Ollama via `/api/chat`, so the app can set `num_ctx` and `keep_alive` per request |
 
-- **Streaming:** Rust sends `ChatEvent::Delta(text)`, `ToolCall`, and `ToolResult` through a Tauri `Channel`, then exactly one `Done(usage)` or `Error(kind)`. Within one message the loop sends each provider's assistant message back unchanged.
+- **Streaming:** Rust sends `ChatEvent::Delta(text)`, `ToolCall`, and `ToolResult` through a Tauri `Channel`, then exactly one `Done(usage)` or `Error(kind)`. Within one message the loop sends each provider's assistant message back unchanged, except that Claude's thinking blocks are taken out after the tools or an earlier step changed (Claude refuses them then).
 - **Stop:** cancels the token. The adapter drops the HTTP stream and saves the partial reply with status `stopped`.
-- **Normalized errors:** every adapter maps provider responses into exactly these: `InvalidKey` (401, 403), `RateLimited` (429, with retry time if sent), `ModelNotFound`, `ContextTooLong`, `Offline` (no internet / Ollama not running), `ProviderError` (5xx and anything unexpected), `Cancelled`. The UI shows one message per kind, the same everywhere.
+- **Normalized errors:** every adapter maps provider responses into exactly these: `InvalidKey` (401, 403), `RateLimited` (429, with retry time if sent), `ModelNotFound`, `ContextTooLong`, `Offline` (no internet / Ollama not running), `ProviderError` (5xx and anything unexpected), `Cancelled`. The agent loop adds one of its own, `StepLimit`. The UI shows one message per kind, the same everywhere.
 - **Capabilities per model:** streaming, tool calling, vision, context window stored as yes / no / unknown, and effort (levels / toggle / none / unknown). Fill from the provider where it reports them (Ollama `/api/show`), otherwise user-set.
-- **Leave room for later, cheaply:** message content is a list of parts (text now; tool calls from M4; images later), and `ChatEvent` stays open for the `ToolCall` variant M4 adds. This is the *only* future-proofing allowed. No tool code before M4. MCP code lives only in `src-tauri/src/mcp/` (M6).
+- **Leave room for later, cheaply:** message content is a list of parts (text, tool calls, images). This is the *only* future-proofing allowed. MCP code lives only in `src-tauri/src/mcp/`.
 - **Workspace and tools** (M3, M4) live in `src-tauri/src/workspace/` (folder, path checks, files, secret filter) and `src-tauri/src/tools/` (tool definitions, tool-call loop, approvals, commands, PTY). Every rule in section 6's workspace list applies to them.
 - **Each message stores its own `model_ref`,** so switching models mid-chat keeps a correct record.
 - **Schema changes go through numbered migrations** from day one.
 
-Workspace scope, Ollama endpoints, data model (7 tables), and UI flows: see the design doc sections "Coding workspace", "Workspace and tool security", "Outside tool security", "Local models (Ollama)", "Data model", "Screens and user flows".
+Workspace scope, Ollama endpoints, data model, and UI flows: see the design doc sections "Coding workspace", "Workspace and tool security", "Outside tool security", "Local models (Ollama)", "Data model", "Screens and user flows".
 
 ---
 
@@ -197,7 +197,7 @@ docs/
   user-guide.md
   phases/                  M0.md … M6.md
   decisions/               one page per decision (0001-use-tauri.md, …)
-  dev/                     how-tos for repeat tasks (add an adapter, add a command, release)
+  dev/                     how-tos for repeat tasks (measure RAM, release)
 ```
 
 ---
@@ -305,7 +305,7 @@ When something breaks, use `systematic-debugging`: find the root cause before ch
 | --- | --- | --- |
 | Design doc | `docs/design.md` | Moved there in M0; updated whenever a design decision changes |
 | Setup guide | `docs/setup.md` | M0, then whenever a tool, version, or setup step changes. Must take a fresh Windows machine to a running app |
-| Phase docs | `docs/phases/M0.md` … `M5.md` | Start of each milestone (the plan) and end (what was built, what changed, what's left) |
+| Phase docs | `docs/phases/M0.md` … `M6.md` | Start of each milestone (the plan) and end (what was built, what changed, what's left) |
 | Decision records | `docs/decisions/NNNN-title.md` | Whenever a choice is made between real alternatives. One page: context, options, choice, why |
 | Developer guide | `docs/dev/` | When a task repeats: adding an adapter, adding a Tauri command, running tests, making a release |
 | Security notes | `docs/security.md` | M2, then with any change to key handling, permissions, or network calls |

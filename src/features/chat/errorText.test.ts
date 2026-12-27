@@ -44,6 +44,12 @@ describe("errorText", () => {
     ).toBe("The provider returned an error: HTTP 500: boom");
   });
 
+  it("formats the step limit without blaming the provider", () => {
+    expect(errorText({ kind: "stepLimit", steps: 25 })).toBe(
+      "The model used 25 tool steps without finishing. Send a message to let it continue.",
+    );
+  });
+
   it("formats cancelled", () => {
     expect(errorText({ kind: "cancelled" })).toBe("Stopped.");
   });

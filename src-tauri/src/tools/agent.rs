@@ -75,22 +75,44 @@ pub struct Hyper<'a> {
 const RATE_LIMIT_WAIT: u32 = 120;
 const RATE_LIMIT_WAITS: u32 = 5;
 
-/// Drops the oldest steps until the rest fit in `limit` characters; the newest stays.
-/// Whole rounds, so no tool call is left without its result.
-fn trim_rounds(rounds: &mut Vec<ToolRound>, limit: usize) {
+/// Once the steps pass `limit` characters, drops the oldest until the rest fit in half of
+/// it, so a long run changes its own history rarely. The newest stays. Whole rounds, so no
+/// tool call is left without its result. Returns whether it dropped any.
+fn trim_rounds(rounds: &mut Vec<ToolRound>, limit: usize) -> bool {
     let size = |r: &ToolRound| {
         r.assistant.to_string().len() + r.results.iter().map(|o| o.content.len()).sum::<usize>()
     };
+    if rounds.iter().map(size).sum::<usize>() <= limit {
+        return false;
+    }
     let mut kept = 0;
     let mut first = rounds.len();
     for (i, round) in rounds.iter().enumerate().rev() {
         kept += size(round);
-        if kept > limit && first < rounds.len() {
+        if kept > limit / 2 && first < rounds.len() {
             break;
         }
         first = i;
     }
     rounds.drain(..first);
+    first > 0
+}
+
+/// Takes the thinking out of this run's steps. Claude ties each thinking block to exactly
+/// what came before it, so after a change to the tools or to an earlier step, sending one
+/// back is refused with a 400 (Opus 5.6, Sonnet 5.6, Fable 5.2). Only Anthropic's blocks
+/// have these types; every other provider's steps stay as they are.
+// ponytail: the model loses its earlier reasoning at each change. Adding tools with
+// `tool_addition` messages would keep it, but needs a beta header and a newer model.
+fn forget_thinking(rounds: &mut [ToolRound]) {
+    for round in rounds {
+        if let Some(blocks) = round.assistant.get_mut("content").and_then(|c| c.as_array_mut()) {
+            blocks.retain(|b| {
+                let kind = b.get("type").and_then(|t| t.as_str());
+                !matches!(kind, Some("thinking" | "redacted_thinking"))
+            });
+        }
+    }
 }
 
 /// Whether a command the model asked for waits for the user's answer.
@@ -265,7 +287,7 @@ pub async fn run_with_images(
 
     let outside = !offered.is_empty();
     let mut system = if args.hyper.is_some() {
-        hyper_system(&display_path(&args.root))
+        hyper_system(&display_path(&args.root), outside)
     } else {
         agent_system_for(outside, args.review_at_end)
     };
@@ -296,8 +318,10 @@ pub async fn run_with_images(
     };
 
     for step in 1..=max_steps {
-        if let Some(hyper) = &args.hyper {
-            trim_rounds(&mut rounds, hyper.history_limit);
+        if let Some(hyper) = &args.hyper
+            && trim_rounds(&mut rounds, hyper.history_limit)
+        {
+            forget_thinking(&mut rounds);
         }
         let req = ChatRequest {
             model: args.model.clone(),
@@ -345,6 +369,7 @@ pub async fn run_with_images(
         }
 
         if reply.tool_calls.is_empty() {
+            total_usage.cut_off = reply.usage.cut_off;
             return Ok(total_usage);
         }
         // The last step's results would never reach the model: don't run or ask for them.
@@ -354,6 +379,7 @@ pub async fn run_with_images(
 
         let mut results: Vec<ToolOutput> = Vec::new();
         let mut round_images: Vec<ImageInput> = Vec::new();
+        let tools_before = specs_list.len();
         for call in reply.tool_calls {
             let id = args.approvals.next_id();
             if let Some(mcp) = &args.mcp
@@ -1082,8 +1108,10 @@ pub async fn run_with_images(
 
         // Only the newest round's images go with later requests; older rounds keep
         // their `[image ...]` lines. ponytail: keep the last few if models need them.
+        let mut changed = specs_list.len() != tools_before;
         if !round_images.is_empty() {
             for old in &mut rounds {
+                changed |= !old.images.is_empty();
                 old.images = Arc::default();
             }
         }
@@ -1092,9 +1120,58 @@ pub async fn run_with_images(
             results,
             images: round_images.into(),
         });
+        if changed {
+            forget_thinking(&mut rounds);
+        }
     }
 
-    Err(ProviderError::Provider {
-        message: format!("The model used {max_steps} tool steps without finishing. Send a message to let it continue."),
-    })
+    Err(ProviderError::StepLimit { steps: max_steps as u32 })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn round(text: &str) -> ToolRound {
+        ToolRound {
+            assistant: json!({"role": "assistant", "content": [
+                {"type": "thinking", "thinking": "", "signature": "s"},
+                {"type": "tool_use", "id": "t", "name": "read_file", "input": {}},
+            ]}),
+            results: vec![ToolOutput {
+                call_id: "t".to_string(),
+                content: text.to_string(),
+                is_error: false,
+            }],
+            images: Arc::default(),
+        }
+    }
+
+    #[test]
+    fn forget_thinking_leaves_calls_and_other_providers_alone() {
+        let mut openai = round("a");
+        openai.assistant = json!({"role": "assistant", "content": null, "reasoning_content": "r"});
+        let mut rounds = vec![round("a"), openai.clone()];
+        forget_thinking(&mut rounds);
+        assert_eq!(
+            rounds[0].assistant["content"],
+            json!([{"type": "tool_use", "id": "t", "name": "read_file", "input": {}}])
+        );
+        assert_eq!(rounds[1], openai);
+    }
+
+    #[test]
+    fn trimming_waits_for_the_limit_then_drops_to_half() {
+        let one = round(&"x".repeat(1000));
+        let size = one.assistant.to_string().len() + 1000;
+        let mut rounds = vec![one; 4];
+        assert!(!trim_rounds(&mut rounds, size * 4));
+        assert_eq!(rounds.len(), 4);
+        assert!(trim_rounds(&mut rounds, size * 4 - 1));
+        assert_eq!(rounds.len(), 1);
+        // One step over the limit by itself still stays.
+        assert!(!trim_rounds(&mut rounds, 10));
+        assert_eq!(rounds.len(), 1);
+    }
 }

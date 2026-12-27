@@ -492,6 +492,7 @@ impl ModelProvider for OpenAiCompat {
                 message: super::THINKING_USED_THE_REPLY.to_string(),
             });
         }
+        final_usage.cut_off = last_finish_reason.as_deref() == Some("length");
 
         let mut tool_calls = Vec::new();
         let mut tool_calls_json = Vec::new();

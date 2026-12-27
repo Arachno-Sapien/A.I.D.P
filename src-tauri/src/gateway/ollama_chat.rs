@@ -189,6 +189,7 @@ impl ModelProvider for OllamaChat {
         let mut raw_tool_calls = Vec::new();
         let mut tokens_in = None;
         let mut tokens_out = None;
+        let mut cut_off = false;
 
         read_json_lines(resp, &cancel, |line| {
             let val: serde_json::Value =
@@ -279,6 +280,7 @@ impl ModelProvider for OllamaChat {
                             message: THINKING_USED_THE_REPLY.to_string(),
                         });
                     }
+                    cut_off = true;
                 }
 
                 return Ok(Step::Done);
@@ -306,6 +308,7 @@ impl ModelProvider for OllamaChat {
             usage: Usage {
                 tokens_in,
                 tokens_out,
+                cut_off,
                 ..Default::default()
             },
             tool_calls,

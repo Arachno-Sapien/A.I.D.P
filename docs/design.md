@@ -86,7 +86,7 @@ pub trait ModelProvider: Send + Sync {
 
 **Streaming and stopping**
 
-- Rust sends tokens and events to the UI through a Tauri Channel as `ChatEvent::Delta(text)`, `ToolCall`, and `ToolResult`, then one `Done(usage)` or `Error(kind)`. Within one message the loop sends each provider's assistant message back unchanged.
+- Rust sends tokens and events to the UI through a Tauri Channel as `ChatEvent::Delta(text)`, `ToolCall`, and `ToolResult`, then one `Done(usage)` or `Error(kind)`. Within one message the loop sends each provider's assistant message back unchanged, except that Claude's thinking blocks are taken out after the tools or an earlier step changed (Claude refuses them then).
 - The Stop button cancels the token. The adapter drops the HTTP stream and saves the partial reply with status `stopped`.
 
 **Normalized errors.** Every adapter maps provider responses into one list, so the UI shows the same message everywhere:
@@ -98,6 +98,7 @@ pub trait ModelProvider: Send + Sync {
 - `Offline` (no internet, or Ollama not running)
 - `ProviderError` (5xx and anything unexpected)
 - `Cancelled`
+- `StepLimit` (the agent loop's own: the run used every step it may take; the next message carries on from what it did)
 
 **Capabilities per model.** Each model record stores streaming, tool calling, vision, and context window as yes / no / unknown, plus effort (levels / toggle / none / unknown). Anthropic, OpenRouter and Ollama report effort support in their model lists. Fill them from the provider where it reports them (Ollama's /api/show does for local models); otherwise the user can set them. Agent tools (M4) only appear for models that support tool calling; the rest get the M3 workspace.
 
@@ -207,7 +208,7 @@ Embedding and reranking models can't chat, so they are left out of model lists: 
 
 ## Data model
 
-Seven SQLite tables in one local file, read and written only by Rust. No table ever holds a full API key. All record IDs, foreign keys, and epoch timestamps are `u32` across the IPC boundary to ensure safe serialization without JavaScript `BigInt` precision loss. Note that in M2, the `models` table has only the columns M2 uses (`id`, `connection_id`, `model_id`, `display_name`, `context_window`, `is_default`); M4 migration 3 adds `supports_tools` (`supports_vision` arrives in migration 6). The `settings` table arrives in M3 (`key, value` text columns, migration 2, storing recent workspaces). `mcp_servers` arrives in M6 (migration 7, storing user-added outside tool servers; never store tokens or passwords there). `allowed_commands` arrives in migration 9 (`folder, command`, the commands the user chose to always allow in a folder; decision 0030). Migration 10 adds `effort` (the level the user picked) and `effort_support` (`levels`, `toggle` or `none`, as reported by the provider or learned from a refusal) to `models`.
+Eight SQLite tables in one local file, read and written only by Rust. No table ever holds a full API key. All record IDs, foreign keys, and epoch timestamps are `u32` across the IPC boundary to ensure safe serialization without JavaScript `BigInt` precision loss. Note that in M2, the `models` table has only the columns M2 uses (`id`, `connection_id`, `model_id`, `display_name`, `context_window`, `is_default`); M4 migration 3 adds `supports_tools` (`supports_vision` arrives in migration 6). The `settings` table arrives in M3 (`key, value` text columns, migration 2, storing recent workspaces). `mcp_servers` arrives in M6 (migration 7, storing user-added outside tool servers; never store tokens or passwords there). `allowed_commands` arrives in migration 9 (`folder, command`, the commands the user chose to always allow in a folder; decision 0030). Migration 10 adds `effort` (the level the user picked) and `effort_support` (`levels`, `toggle` or `none`, as reported by the provider or learned from a refusal) to `models`.
 
 | Table | Holds | Key columns |
 | --- | --- | --- |

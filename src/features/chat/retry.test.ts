@@ -35,6 +35,12 @@ describe("attemptSummary", () => {
     expect(s).toContain("What it wrote:\nSetting up the site.");
   });
 
+  it("says so when the model ran out of steps, which is no error", () => {
+    const s = attemptSummary(failed({ text: "Half way.", error: { kind: "stepLimit", steps: 200 } }), "x")!;
+    expect(s).toContain("Model A started on this and used up its 200 steps for one message.");
+    expect(s).not.toContain("error");
+  });
+
   it("is nothing when the failed model did nothing", () => {
     expect(attemptSummary(failed({}), "x")).toBeNull();
     expect(attemptSummary(failed({ text: "  ", parts: [] }), "x")).toBeNull();

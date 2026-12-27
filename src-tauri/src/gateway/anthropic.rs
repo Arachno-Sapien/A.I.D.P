@@ -131,6 +131,8 @@ struct MessageStartPayload {
 #[derive(Deserialize)]
 struct InputUsagePayload {
     input_tokens: Option<u32>,
+    cache_read_input_tokens: Option<u32>,
+    cache_creation_input_tokens: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -314,6 +316,8 @@ impl ModelProvider for Anthropic {
                 })
                 .collect();
             body_map.insert("tools".to_string(), json!(tools_val));
+            // Each step sends the whole run again: cached, the repeated part costs a fraction.
+            body_map.insert("cache_control".to_string(), json!({ "type": "ephemeral" }));
         }
 
         let mut body_json = serde_json::Value::Object(body_map);
@@ -347,15 +351,19 @@ impl ModelProvider for Anthropic {
                 Some(text) => text.unwrap_or_default(),
                 None => return Err(ProviderError::Cancelled),
             };
-            // A model that refuses effort names it. Drop it and retry once: the map
-            // loses the key on the first pass, so the loop is bounded.
+            // An endpoint or model that refuses one of these fields names it. Drop it and
+            // retry: the map loses the key each time, so the loop is bounded.
             if status.as_u16() == 400
-                && body.to_ascii_lowercase().contains("effort")
                 && let Some(map) = body_json.as_object_mut()
-                && map.remove("output_config").is_some()
             {
-                effort_ignored = true;
-                continue;
+                let refusal = body.to_ascii_lowercase();
+                if refusal.contains("effort") && map.remove("output_config").is_some() {
+                    effort_ignored = true;
+                    continue;
+                }
+                if refusal.contains("cache_control") && map.remove("cache_control").is_some() {
+                    continue;
+                }
             }
             return Err(map_http_error(status.as_u16(), retry_after.as_deref(), &body));
         };
@@ -391,7 +399,11 @@ impl ModelProvider for Anthropic {
                     if let Some(m) = message
                         && let Some(u) = m.usage
                     {
-                        usage.tokens_in = u.input_tokens;
+                        // `input_tokens` leaves out what the cache read or stored.
+                        usage.tokens_in = u.input_tokens.map(|n| {
+                            n + u.cache_read_input_tokens.unwrap_or(0)
+                                + u.cache_creation_input_tokens.unwrap_or(0)
+                        });
                     }
                     Ok(Step::Continue)
                 }
@@ -502,22 +514,22 @@ impl ModelProvider for Anthropic {
             .values()
             .any(|b| b.get("type").and_then(|t| t.as_str()) == Some("tool_use"));
 
-        if last_stop_reason.as_deref() == Some("max_tokens") && has_tool_use {
-            return Err(ProviderError::Provider {
-                message: "The reply was cut off before its tool call was complete.".to_string(),
-            });
-        }
-
-        if last_stop_reason.as_deref() == Some("max_tokens")
-            && !has_tool_use
-            && !blocks.values().any(|b| {
+        if last_stop_reason.as_deref() == Some("max_tokens") {
+            let has_text = blocks.values().any(|b| {
                 b.get("type").and_then(|t| t.as_str()) == Some("text")
                     && b.get("text").and_then(|t| t.as_str()).is_some_and(|t| !t.is_empty())
-            })
-        {
-            return Err(ProviderError::Provider {
-                message: super::THINKING_USED_THE_REPLY.to_string(),
             });
+            if has_tool_use || !has_text {
+                let message = if has_tool_use {
+                    "The reply was cut off before its tool call was complete."
+                } else {
+                    super::THINKING_USED_THE_REPLY
+                };
+                return Err(ProviderError::Provider {
+                    message: message.to_string(),
+                });
+            }
+            usage.cut_off = true;
         }
 
         let mut tool_calls = Vec::new();

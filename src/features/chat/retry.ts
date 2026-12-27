@@ -82,7 +82,11 @@ export function attemptSummary(failed: UiMessage, why: string): string | null {
   if (steps.length === 0 && text === "") return null;
 
   const who = failed.modelName ?? "another model";
-  let summary = `${who} started on this and stopped with an error: ${why}`;
+  const ended =
+    failed.error?.kind === "stepLimit"
+      ? `used up its ${failed.error.steps} steps for one message.`
+      : `stopped with an error: ${why}`;
+  let summary = `${who} started on this and ${ended}`;
   if (steps.length > 0) {
     const shown = steps.slice(-MAX_STEPS);
     const left = steps.length - shown.length;

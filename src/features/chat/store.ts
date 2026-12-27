@@ -132,6 +132,8 @@ export interface UiMessage {
   commandError?: AppError;
   /** The model ignored the effort level, so it was turned off for that model. */
   effortIgnored?: boolean;
+  /** The reply reached its length limit; what is here still goes along with later messages. */
+  cutOff?: boolean;
   /** The reply of a Hyper Mode run. */
   hyper?: boolean;
   request?: ReplyRequest;
@@ -216,15 +218,30 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
   /** Replies still being saved: a cut waits for them, or one would come back after it. */
   const saving = new Set<Promise<unknown>>();
 
-  /** The messages a request takes along: finished ones, with their files. */
+  /**
+   * The messages a request takes along: finished ones with their files, and what a run
+   * that used up its steps did, so the next message can carry it on.
+   */
   const historyOf = (messages: UiMessage[], system?: string) => {
     const history: ChatInput_Deserialize[] = system ? [{ role: "system", content: system }] : [];
     for (const m of messages) {
-      if (
+      const finished =
         (m.status === "complete" || m.status === "stopped") &&
-        (m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0)
-      ) {
-        history.push({ role: m.role, content: m.content ?? m.text, ...attachmentRefs(m.attachments) });
+        (m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0);
+      const content =
+        m.error?.kind === "stepLimit"
+          ? attemptSummary(m, errorText(m.error))
+          : finished
+            ? (m.content ?? m.text)
+            : null;
+      if (content === null) continue;
+      const last = history[history.length - 1];
+      if (m.role === "assistant" && last?.role === "assistant") {
+        // Another model took such a run over. Some local models refuse two assistant
+        // messages in a row, so both go as one.
+        last.content += `\n\n${content}`;
+      } else {
+        history.push({ role: m.role, content, ...attachmentRefs(m.attachments) });
       }
     }
     return history;
@@ -790,12 +807,14 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
             ? "stopped"
             : "error";
         const ignored = ev.event === "done" && ev.data.effortIgnored === true;
+        const cutOff = ev.event === "done" && ev.data.cutOff === true;
         // Rust already cleared the level for this model: refresh the picker.
         if (ignored) void useModelsStore.getState().refresh();
         const end = (m: UiMessage): UiMessage => ({
           ...m,
           status,
           ...(ignored ? { effortIgnored: true } : {}),
+          ...(cutOff ? { cutOff: true } : {}),
           ...(failed ? { error: isCancelled ? undefined : failed } : {}),
           parts: withStepsStopped(m.parts),
         });

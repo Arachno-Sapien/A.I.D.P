@@ -1230,12 +1230,7 @@ async fn step_limit() {
     })
     .await;
 
-    assert_eq!(
-        res,
-        Err(ProviderError::Provider {
-            message: "The model used 25 tool steps without finishing. Send a message to let it continue.".to_string(),
-        })
-    );
+    assert_eq!(res, Err(ProviderError::StepLimit { steps: 25 }));
 
     let reqs = server.received_requests().await.unwrap();
     assert_eq!(reqs.len(), 25);
@@ -3087,4 +3082,106 @@ async fn outside_tools_start_only_when_the_model_asks() {
         .count();
     assert_eq!(starts, 1);
     hub.stop_all().await;
+}
+
+/// A Claude step that thinks, then asks for the fake server. `id` marks both blocks.
+fn claude_start_fake(id: &str) -> String {
+    let thinking = json!({"type": "content_block_start", "index": 0,
+        "content_block": {"type": "thinking", "thinking": "", "signature": id}});
+    let call = json!({"type": "content_block_start", "index": 1,
+        "content_block": {"type": "tool_use", "id": id, "name": "use_outside_tools", "input": {"server": "fake"}}});
+    common::events(&[
+        ("content_block_start", &thinking.to_string()),
+        ("content_block_start", &call.to_string()),
+        ("message_stop", r#"{"type":"message_stop"}"#),
+    ])
+}
+
+/// Claude refuses a thinking block sent back after the tools changed.
+#[tokio::test]
+async fn thinking_from_before_a_tool_change_is_not_sent_back() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let mcp_dir = TempDir::new();
+    let done = common::events(&[("message_stop", r#"{"type":"message_stop"}"#)]);
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(QueueResponder::new(vec![
+            claude_start_fake("one"),
+            // Started already, so this step changes no tools.
+            claude_start_fake("two"),
+            done,
+        ]))
+        .mount(&server)
+        .await;
+
+    let p = aidp_lib::gateway::anthropic::Anthropic::new(
+        reqwest::Client::new(),
+        format!("{}/v1", server.uri()),
+        SecretString::from("sk-test".to_string()),
+    );
+    let (channel, _) = capture();
+    let approvals = Approvals::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let res = run(AgentRun {
+        instructions: String::new(),
+        provider: &p,
+        model: "test-model".into(),
+        messages: vec![ChatMessage { role: Role::User, content: "go".into() }],
+        root: dir.path().to_path_buf(),
+        approvals: &approvals,
+        out: channel,
+        cancel: CancellationToken::new(),
+        command_timeout: Duration::from_secs(5),
+        local: Default::default(),
+        text_limit: aidp_lib::tools::READ_LIMIT,
+        review_at_end: false,
+        hyper: None,
+        run_commands: false,
+        command_allowed: &|_| false,
+        vision: false,
+        servers: None,
+        mcp: Some(McpAccess { hub: &hub, servers: vec![fake_config("", true)] }),
+    })
+    .await;
+    hub.stop_all().await;
+    assert!(res.is_ok(), "got: {res:?}");
+
+    let bodies: Vec<serde_json::Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.body_json().unwrap())
+        .collect();
+    let thinking = |body: &serde_json::Value| -> Vec<String> {
+        body["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m["content"].as_array())
+            .flatten()
+            .filter(|b| b["type"] == "thinking")
+            .map(|b| b["signature"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(bodies.len(), 3);
+    assert_ne!(bodies[0]["tools"], bodies[1]["tools"]);
+    assert!(thinking(&bodies[1]).is_empty());
+    // The same tools since: that step's thinking goes back as it came.
+    assert_eq!(bodies[1]["tools"], bodies[2]["tools"]);
+    assert_eq!(thinking(&bodies[2]), ["two"]);
+}
+
+#[tokio::test]
+async fn an_agent_reply_cut_by_the_limit_says_so() {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    let half = r#"{"choices":[{"delta":{"content":"Half"},"finish_reason":"length"}]}"#;
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(vec![common::sse(&[half, "[DONE]"])]))
+        .mount(&server)
+        .await;
+    let (result, _, _) = hyper_run(&server, dir.path(), 100_000).await;
+    assert!(result.unwrap().cut_off);
 }

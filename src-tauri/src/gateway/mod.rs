@@ -264,6 +264,9 @@ pub struct Usage {
     /// The provider took the request but ignored the effort setting.
     #[serde(default)]
     pub effort_ignored: bool,
+    /// The reply reached its length limit: its text is real, but not all of it.
+    #[serde(default)]
+    pub cut_off: bool,
 }
 
 #[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
@@ -279,6 +282,10 @@ pub enum ProviderError {
     Offline,
     Provider {
         message: String,
+    },
+    /// The agent loop's own, not a provider's: the run used every step it may take.
+    StepLimit {
+        steps: u32,
     },
     Cancelled,
 }
@@ -345,13 +352,17 @@ mod tests {
             r#"{"event":"error","data":{"kind":"rateLimited","retryAfterSecs":7}}"#
         );
         assert_eq!(
+            serde_json::to_string(&ChatEvent::Error(ProviderError::StepLimit { steps: 25 })).unwrap(),
+            r#"{"event":"error","data":{"kind":"stepLimit","steps":25}}"#
+        );
+        assert_eq!(
             serde_json::to_string(&ChatEvent::Done(Usage {
                 tokens_in: Some(10),
                 tokens_out: Some(20),
                 ..Default::default()
             }))
             .unwrap(),
-            r#"{"event":"done","data":{"tokensIn":10,"tokensOut":20,"effortIgnored":false}}"#
+            r#"{"event":"done","data":{"tokensIn":10,"tokensOut":20,"effortIgnored":false,"cutOff":false}}"#
         );
         assert_eq!(
             serde_json::to_string(&ChatEvent::ToolCall {

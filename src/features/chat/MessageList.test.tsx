@@ -139,6 +139,13 @@ describe("MessageList", () => {
     expect(getAllByText("This model ignored the effort level, so it's now off for this model.")).toHaveLength(1);
   });
 
+  it("a cut-off reply says so, and others don't", () => {
+    const cut: UiMessage = { id: "a1", role: "assistant", text: "one", status: "complete", cutOff: true };
+    const plain: UiMessage = { id: "a2", role: "assistant", text: "two", status: "complete" };
+    const { getAllByText } = render(<MessageList messages={[cut, plain]} />);
+    expect(getAllByText(/was cut off\. Send a message to let it continue\./)).toHaveLength(1);
+  });
+
   it("offers Retry with under the last reply when it failed, and only there", async () => {
     const { useModelsStore } = await import("../models/store");
     useModelsStore.setState({

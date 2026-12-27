@@ -16,6 +16,8 @@ export function errorText(e: ProviderError): string {
       return "Can't reach the provider. Check your internet connection, or start Ollama on the Models page.";
     case "provider":
       return `The provider returned an error: ${e.message}`;
+    case "stepLimit":
+      return `The model used ${e.steps} tool steps without finishing. Send a message to let it continue.`;
     case "cancelled":
       return "Stopped.";
   }

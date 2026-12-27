@@ -12,6 +12,7 @@ export interface StoredEnvelope {
   /** The whole error, so a provider error keeps its message after a restart. */
   error?: UiMessage["error"];
   effortIgnored?: true;
+  cutOff?: true;
   request?: UiMessage["request"];
 }
 
@@ -35,6 +36,7 @@ export function toStored(m: UiMessage): string {
     attachments: m.attachments,
     error: m.error,
     effortIgnored: m.effortIgnored ? true : undefined,
+    cutOff: m.cutOff ? true : undefined,
     request: m.request,
   };
   return JSON.stringify(envelope);
@@ -94,6 +96,7 @@ export function fromStored(rowOrJson: StoredMessage | string): UiMessage {
     modelName,
     error,
     ...(parsed?.effortIgnored ? { effortIgnored: true } : {}),
+    ...(parsed?.cutOff ? { cutOff: true } : {}),
     ...(parsed?.request ? { request: parsed.request } : {}),
   };
 }

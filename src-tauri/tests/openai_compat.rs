@@ -1221,10 +1221,13 @@ async fn openai_thinking_used_the_whole_reply() {
         }
     );
     let (channel, events) = capture();
-    p.stream_chat(req(), channel, CancellationToken::new())
+    let reply = p
+        .stream_chat(req(), channel, CancellationToken::new())
         .await
         .unwrap();
     assert_eq!(deltas(&events), vec!["par"]);
+    // Some text is a reply, cut off, not an error.
+    assert!(reply.usage.cut_off);
 }
 
 /// Embedding and reranking models can't chat, so they never reach the model list:
