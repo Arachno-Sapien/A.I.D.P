@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.21] - 2026-12-27
+
 ### Changed
 - **Cheaper agent runs on Claude:** with an Anthropic connection, the repeated part of an agent run is now read from Anthropic's prompt cache instead of being paid in full at every step.
 

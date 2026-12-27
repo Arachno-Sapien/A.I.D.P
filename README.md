@@ -14,7 +14,7 @@ A.I.D.P, short for AI Integrated Development Platform, is a desktop app for work
 
 ## Status
 
-v0.1 is in release candidates, and the latest is 0.1.0-rc.20. Everything listed under "What v0.1 does" below is built: cloud models through OpenAI-compatible APIs and Anthropic, local models through Ollama, keys in the system keychain, the coding workspace with AI edits as diffs and agent tools that ask before every command, a Hyper Mode that works through a whole task by itself, outside tools over MCP with a Browser checks preset, a terminal, attachments, themes, chat history, settings, and signed updates.
+v0.1 is in release candidates, and the latest is 0.1.0-rc.21. Everything listed under "What v0.1 does" below is built: cloud models through OpenAI-compatible APIs and Anthropic, local models through Ollama, keys in the system keychain, the coding workspace with AI edits as diffs and agent tools that ask before every command, a Hyper Mode that works through a whole task by itself, outside tools over MCP with a Browser checks preset, a terminal, attachments, themes, chat history, settings, and signed updates.
 
 It runs on Windows, macOS and Linux. Windows is the development machine and gets the most testing. CI builds and tests all three, and `0.1.0-rc.20` was checked by hand on all three. It also ran on a laptop with 8 GB of RAM.
 
@@ -145,7 +145,7 @@ v0.1 is split into seven milestones, and each one ends with an app that runs. Th
 4. M3: the coding workspace. File tree, editor, the AI panel, and edits as diffs. Done.
 5. M4: agent tools and a terminal. The model can read, search and edit files and run commands, each with your approval. Done.
 6. M5: Ollama, chat history and settings. Done.
-7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. Still to do: a full live Browser checks run with a RAM reading while a server runs, then 0.1.0. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
+7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty-one release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. Still to do: a full live Browser checks run with a RAM reading while a server runs, then 0.1.0. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
 
 After v0.1 comes the practice area.
 
