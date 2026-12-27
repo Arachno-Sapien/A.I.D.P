@@ -57,6 +57,7 @@ The database file contains **no secret keys**. Even if the database file is extr
 - API keys and authorization headers are never logged.
 - The `reqwest` HTTP client explicitly marks the authorization header (`Authorization: Bearer ...` or `x-api-key: ...`) as sensitive (`set_sensitive(true)`), preventing it from leaking into HTTP debug traces.
 - Error messages returned from providers are sanitized and mapped into normalized error categories (`InvalidKey`, `RateLimited`, `ModelNotFound`, `ContextTooLong`, `Offline`, `Provider`, `Cancelled`).
+- **Prompt cache (Anthropic only):** requests of an agent run ask Anthropic to keep the run's content for reuse (`cache_control`; 5 minutes, renewed each time it is used), so the repeated part costs less. The app sends nothing it wouldn't send anyway, and plain chat messages don't ask for it.
 
 ---
 

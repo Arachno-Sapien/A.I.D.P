@@ -46,7 +46,7 @@ Download the installer for your system from the [latest release](https://github.
 3. Open **System Settings → Privacy & Security**, scroll down to the message about A.I.D.P, click **Open Anyway**, and confirm with your password. You only do this once.
 4. If macOS says instead that the app "is damaged", run `xattr -dr com.apple.quarantine /Applications/A.I.D.P.app` in Terminal and open it again.
 
-The macOS build hasn't been tested on a real Mac yet. If something doesn't work, please open an issue on GitHub.
+If something doesn't work, please open an issue on GitHub.
 
 **Linux (x86-64)**
 - **Debian or Ubuntu:** download the `.deb` and run `sudo apt install ./A.I.D.P_<version>_amd64.deb`.
@@ -222,7 +222,7 @@ When you select a model that supports tool calling, an **Agent** switch appears 
 With Agent turned on, the model can iteratively explore your project:
 1. `list_files`: Discover files in subfolders.
 2. `read_file`: Read specific line ranges of source code.
-3. `search`: Search for text patterns across repository files.
+3. `search`: Find plain text in the project's files, one line at a time.
 4. `edit_file`: Propose edits to existing files.
 5. `create_file`: Propose creating new files.
 6. `run_command`: Request running commands in the project folder (e.g. tests or builds).
@@ -253,7 +253,7 @@ It stays on until you click it again or close the app (in Workspace, also until 
 - **Adding tools and commands for you:** ask for one, such as *"Add an MCP tool that can search the web"* or *"Always allow `npm test` in my project folder"*. A card shows exactly what will be saved; click **Add** or **Always allow**, or **Deny**. A new tool works right away. Both stay after Hyper Mode is off, so read the card first; you can remove them in **Settings**.
 - **The risk:** the check for risky steps goes by names and can't catch everything, and nothing walls the AI in. A web page or file it reads could trick it into doing harm. Keep a backup of what matters, use a model you trust, and don't leave it on when you don't need it.
 - **Undo:** in Workspace you get the list of changed files to **Keep** or **Undo** when it finishes. In Chat there is no undo.
-- **Cost:** a long task sends many messages to the model, so it uses many more tokens than chatting.
+- **Cost:** a long task sends many messages to the model, so it uses many more tokens than chatting. With an Anthropic key, the part that repeats at every step is read from Anthropic's prompt cache, which costs much less.
 
 ### Outside tools & Browser checks
 

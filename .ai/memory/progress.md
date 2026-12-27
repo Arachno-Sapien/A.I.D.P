@@ -9,7 +9,7 @@ Plan approved by the human on 2026-10-31 with the defaults for D1 to D6: phase d
 - [x] Idle RAM (no folder open) under 150 MB; workspace RAM within the budget set in M3 and M4 (installed rc.2, 2026-10-31: idle 128–129 MB; workspace 151–169 MB, 183 MB at rest with the terminal after a local reply; the 557 MB peak while streaming accepted for 0.1.0 by the human)
 - [ ] Installers for Windows, macOS and Linux built by CI and published as a GitHub release
 - [x] Auto-update tested from one version to the next (rc.1 → rc.2 on Windows, 2026-10-31: the human's report plus the installed version)
-- [ ] Tested on an 8 GB RAM machine with a real project open
+- [x] Tested on an 8 GB RAM machine with a real project open (rc.20 on a Lenovo ThinkPad, the human, 2026-12-27)
 - [ ] Outside tools (MCP): add/turn off/remove/test MCP servers in Settings, Workspace agent tools with approval, Browser checks preset, refusal tests, RAM with a server running recorded
 
 Carry-overs: `docs/phases/M4.md` and `docs/phases/M5.md`, "What's left → To M6" (release RAM with the terminal and a local model, a job object for orphan processes, full-width lookalikes in commands, the cut-off Agent label). The human answered the OS question: v0.1 ships on Windows, macOS and Linux (decision 0016).
@@ -41,15 +41,16 @@ Carry-overs: `docs/phases/M4.md` and `docs/phases/M5.md`, "What's left → To M6
 
 Nothing is claimed. Latest release: `0.1.0-rc.20` (2026-12-23, `log/2026-12-23-m6-instructions-chat.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
 
+Checked on Windows, macOS and Linux: on 2026-12-27 the human reported that `0.1.0-rc.20` was tested on Macs too and works, and that the app has now been checked on every system. The same day: it worked on a Lenovo ThinkPad with 8 GB of RAM with a real project open, and on a friend's MacBook it found the installed Ollama and showed models that machine can run.
+
 Prompt and harness audit 2026-12-27 (Claude Code, Opus 5.6), on `m6-instructions`, gate green, committed and pushed on the human's "commit & push these changes": agent runs on the newest Claude models no longer send back thinking after a change, Claude agent runs use the prompt cache, a reply cut off by its length limit says so with every provider, a message after the step limit carries the run on, and tool descriptions match the code. Report: `docs/superpowers/plans/2026-12-27-m6-prompt-and-harness-audit.md`. Next step: try an agent run on Opus 5.6 that starts an outside tool (needs an Anthropic key).
 
 ## Waiting on the human
 
-- Update the installed app to rc.20, then try Export, project instructions (`AGENTS.md`), and **Open in…** with an agent of their own and with a cloud model on their own key.
+- Not reported on by itself in rc.20: Export, project instructions (`AGENTS.md`), and **Open in…** with an agent of their own and with a cloud model on their own key.
 - Never reported back: whether the taskbar shows the A.I.D.P icon after an update with no manual refresh (`installer-hooks.nsh`), Hyper Mode with a cloud model, a sign-in to a real online tool service, and Retry with another model.
 - SignPath Foundation: applied 2026-11-12, no reply yet. Once accepted, sign in the Windows release job as decision 0032 says.
-- Cloud models in coding agents (decision 0045) are unchecked with real paid providers, OpenCode, Aider, macOS and Linux.
-- A Mac user has to confirm Finder's minimal PATH and the Ollama.app path (`login_path.rs`).
+- Cloud models in coding agents (decision 0045) are unchecked with real paid providers, OpenCode and Aider.
 
 After 0.1.0: find the cause of the RAM peak while a long local reply streams (`known-issues.md`, 2026-10-31).
 
@@ -57,4 +58,4 @@ After 0.1.0: find the cause of the RAM peak while a long local reply streams (`k
 
 1. Effort live check with the human's keys (checklist in `.ai/memory/log/2026-11-21-m6-effort-levels.md`).
 2. Task 8 live check: test Outside tools & Browser checks preset (`@playwright/mcp@0.0.85`) in `npm run tauri dev`, and measure Task Manager RAM with a server running (plus RAM with Dark/Glass and `.ts` worker).
-3. The Linux and 8 GB check, and macOS, when the human is ready (deferred by the human on 2026-10-31); then review the whole M6 diff, `0.1.0`, and close M6 with the human (Task 8).
+3. Review the whole M6 diff, `0.1.0`, and close M6 with the human (Task 8).

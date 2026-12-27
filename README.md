@@ -16,7 +16,7 @@ A.I.D.P, short for AI Integrated Development Platform, is a desktop app for work
 
 v0.1 is in release candidates, and the latest is 0.1.0-rc.20. Everything listed under "What v0.1 does" below is built: cloud models through OpenAI-compatible APIs and Anthropic, local models through Ollama, keys in the system keychain, the coding workspace with AI edits as diffs and agent tools that ask before every command, a Hyper Mode that works through a whole task by itself, outside tools over MCP with a Browser checks preset, a terminal, attachments, themes, chat history, settings, and signed updates.
 
-It runs on Windows, macOS and Linux. Windows is the development machine and gets the most testing. CI builds and tests all three, but the Linux and macOS builds haven't been tried by hand yet, and neither has an 8 GB RAM machine.
+It runs on Windows, macOS and Linux. Windows is the development machine and gets the most testing. CI builds and tests all three, and `0.1.0-rc.20` was checked by hand on all three. It also ran on a laptop with 8 GB of RAM.
 
 ## Download
 
@@ -25,7 +25,7 @@ New here? The [user guide](docs/user-guide.md#start-here-5-steps) starts with fi
 Get the installer for your system from the [latest release](https://github.com/Arachno-Sapien/A.I.D.P/releases/latest):
 
 - Windows 10 or 11: `A.I.D.P_<version>_x64-setup.exe`
-- macOS, Apple silicon or Intel: `A.I.D.P_<version>_universal.dmg` (not yet tested on a real Mac)
+- macOS, Apple silicon or Intel: `A.I.D.P_<version>_universal.dmg`
 - Linux: `A.I.D.P_<version>_amd64.AppImage`, or the `.deb` for Debian and Ubuntu
 
 The installers aren't code-signed yet (see the [code signing policy](#code-signing-policy)), so Windows and macOS warn the first time you open the app. The [user guide](docs/user-guide.md#install) shows how to get past that. After that the app updates itself, but only when you click Install.
@@ -145,7 +145,7 @@ v0.1 is split into seven milestones, and each one ends with an app that runs. Th
 4. M3: the coding workspace. File tree, editor, the AI panel, and edits as diffs. Done.
 5. M4: agent tools and a terminal. The model can read, search and edit files and run commands, each with your approval. Done.
 6. M5: Ollama, chat history and settings. Done.
-7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, sixteen release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. Still to do: a full live Browser checks run with a RAM reading while a server runs, hand checks on Linux, macOS and an 8 GB RAM machine, then 0.1.0.
+7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. Still to do: a full live Browser checks run with a RAM reading while a server runs, then 0.1.0. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
 
 After v0.1 comes the practice area.
 

@@ -488,7 +488,7 @@ For M1 only, the key comes from a git-ignored local config file. M2 replaces it 
 - [ ] Idle RAM (no folder open) under 150 MB; workspace RAM within the budget set in M3 and M4
 - [ ] Installers for Windows, macOS and Linux built by CI and published as a GitHub release
 - [ ] Auto-update tested from one version to the next
-- [ ] Tested on an 8 GB RAM machine with a real project folder open
+- [x] Tested on an 8 GB RAM machine with a real project folder open
 - [ ] Outside tools (MCP): add, turn off, remove and test MCP servers in Settings; their tools work in the Workspace agent with every call approved; Browser checks preset works against a local dev server; refusal tests pass; RAM with a server running recorded
 
 ## Risks and open questions
