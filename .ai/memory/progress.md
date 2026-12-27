@@ -39,7 +39,7 @@ Carry-overs: `docs/phases/M4.md` and `docs/phases/M5.md`, "What's left → To M6
 
 ## In progress
 
-Nothing is claimed. Latest release: `0.1.0-rc.21` (2026-12-27, `log/2026-12-27-m6-rc21-release.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
+Nothing is claimed. Latest release: `0.1.0-rc.22` (2026-12-27, `log/2026-12-27-m6-rc22-release.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
 
 Checked on Windows, macOS and Linux: on 2026-12-27 the human reported that `0.1.0-rc.20` was tested on Macs too and works, and that the app has now been checked on every system. The same day: it worked on a Lenovo ThinkPad with 8 GB of RAM with a real project open, and on a friend's MacBook it found the installed Ollama and showed models that machine can run.
 
@@ -47,7 +47,8 @@ Prompt and harness audit 2026-12-27 (Claude Code, Opus 5.6), on `m6-instructions
 
 ## Waiting on the human
 
-- Try rc.21, which nobody has yet: update the installed app, then send "go on" after an agent task used up its 25 steps, and run an agent task on Opus 5.6 that starts an outside tool (Anthropic key).
+- Try rc.22, which nobody has yet as an installed update: update the installed app, then send "go on" after an agent task used up its 25 steps, and run an agent task on Opus 5.6 that starts an outside tool (Anthropic key).
+- Zoom and font size on a Mac and on Linux.
 - Not reported on by itself in rc.20: Export, project instructions (`AGENTS.md`), and **Open in…** with an agent of their own and with a cloud model on their own key.
 - Never reported back: whether the taskbar shows the A.I.D.P icon after an update with no manual refresh (`installer-hooks.nsh`), Hyper Mode with a cloud model, a sign-in to a real online tool service, and Retry with another model.
 - SignPath Foundation: applied 2026-11-12, no reply yet. Once accepted, sign in the Windows release job as decision 0032 says.
@@ -57,6 +58,6 @@ After 0.1.0: find the cause of the RAM peak while a long local reply streams (`k
 
 ## Next 3 tasks
 
-1. Effort live check with the human's keys (checklist in `.ai/memory/log/2026-11-21-m6-effort-levels.md`).
-2. The Tab key fix and zoom and font size (decision 0048) are ready (branch `m6-instructions`); release them as rc.22 when the human says so, and look for the quit problem (`known-issues.md`, 2026-12-27).
-3. Review the whole M6 diff, `0.1.0`, and close M6 with the human (Task 8).
+1. Review the whole M6 diff. The human agreed on 2026-12-27 that the next release is 0.1.0, with no new features before it.
+2. Get the human's two checks and a decision on the quit problem (`known-issues.md`, 2026-12-27: find it, or ship 0.1.0 with it as a known issue). Fix what these and the review turn up, release `0.1.0`, and close M6 with the human (Task 8).
+3. Effort live check with the human's keys (checklist in `.ai/memory/log/2026-11-21-m6-effort-levels.md`).

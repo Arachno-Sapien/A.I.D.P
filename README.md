@@ -145,7 +145,7 @@ v0.1 is split into seven milestones, and each one ends with an app that runs. Th
 4. M3: the coding workspace. File tree, editor, the AI panel, and edits as diffs. Done.
 5. M4: agent tools and a terminal. The model can read, search and edit files and run commands, each with your approval. Done.
 6. M5: Ollama, chat history and settings. Done.
-7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty-two release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. The live Browser checks run is done, with the app at 159 MB while the browser server runs. Still to do: a last review, then 0.1.0. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
+7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty-two release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. The live Browser checks run is done, with the app at 159 MB while the browser server runs. Still to do before 0.1.0, with no new features in between: a review of the whole M6 diff, two checks by hand, a decision on a rare quit problem, and fixes for what these turn up. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
 
 After v0.1 comes the practice area.
 
