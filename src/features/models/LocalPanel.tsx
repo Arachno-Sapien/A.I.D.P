@@ -68,7 +68,7 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
           <h2 className="text-sm font-semibold text-white">
             Ollama (local models)
           </h2>
-          <span className="text-[11px] px-2 py-0.5 rounded bg-neutral-800 text-neutral-400">
+          <span className="text-2xs px-2 py-0.5 rounded bg-neutral-800 text-neutral-400">
             Not installed
           </span>
         </div>
@@ -94,7 +94,7 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
           <h2 className="text-sm font-semibold text-white">
             Ollama (local models)
           </h2>
-          <span className="text-[11px] px-2 py-0.5 rounded bg-neutral-800 text-amber-400">
+          <span className="text-2xs px-2 py-0.5 rounded bg-neutral-800 text-amber-400">
             Stopped
           </span>
         </div>
@@ -132,11 +132,11 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
           <h2 className="text-sm font-semibold text-white">
             Ollama (local models)
           </h2>
-          <span className="text-[11px] text-neutral-500 font-mono">
+          <span className="text-2xs text-neutral-500 font-mono">
             v{ollama.version}
           </span>
         </div>
-        <span className="text-[11px] px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-900/40">
+        <span className="text-2xs px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-900/40">
           Running
         </span>
       </div>
@@ -166,7 +166,7 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
             />
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-neutral-400">
+          <div className="flex items-center justify-between text-2xs text-neutral-400">
             <span>{pull.status}</span>
             <span>
               {pull.completedMb} MB / {pull.totalMb || "?"} MB
@@ -174,12 +174,12 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
           </div>
 
           {pull.totalMb > 8000 && (
-            <div className="text-[11px] text-amber-400">
+            <div className="text-2xs text-amber-400">
               Too large for most machines without a GPU
             </div>
           )}
           {pull.totalMb > 4000 && pull.totalMb <= 8000 && (
-            <div className="text-[11px] text-amber-400">
+            <div className="text-2xs text-amber-400">
               Needs about 8 GB of free memory
             </div>
           )}
@@ -213,21 +213,21 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
                       <span className="text-xs font-medium text-white">
                         {m.name}
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400 font-mono">
+                      <span className="text-3xs px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400 font-mono">
                         {formatSize(m.sizeMb)}
                       </span>
                       {m.parameterSize && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">
+                        <span className="text-3xs px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">
                           {m.parameterSize}
                         </span>
                       )}
                       {m.quantization && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">
+                        <span className="text-3xs px-1.5 py-0.5 rounded bg-neutral-800 text-neutral-400">
                           {m.quantization}
                         </span>
                       )}
                       {m.supportsTools && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-900/40">
+                        <span className="text-3xs px-1.5 py-0.5 rounded bg-indigo-950/80 text-indigo-300 border border-indigo-900/40">
                           Tools
                         </span>
                       )}
@@ -244,7 +244,7 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
 
                       {m.loaded && (
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] text-emerald-400">
+                          <span className="text-2xs text-emerald-400">
                             Loaded · {m.loaded.sizeMb} MB
                           </span>
                           <button
@@ -356,12 +356,12 @@ export function LocalPanel({ onOpenWorkspace, harnesses = [] }: LocalPanelProps)
                 <div className="font-medium text-neutral-200 flex items-center gap-1.5">
                   <span>{s.name}</span>
                   {s.recommended && (
-                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-400 font-normal">
+                    <span className="text-3xs px-1.5 py-0.2 rounded bg-neutral-800 text-neutral-400 font-normal">
                       Recommended
                     </span>
                   )}
                 </div>
-                <div className="text-[11px] text-neutral-500">{s.size}</div>
+                <div className="text-2xs text-neutral-500">{s.size}</div>
               </div>
 
               <button

@@ -3,7 +3,7 @@ import { AttachmentChip } from "./AttachmentChip";
 import type { UiMessage } from "./store";
 
 const ACTION =
-  "h-6 min-w-6 px-1.5 rounded text-[11px] text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none";
+  "h-6 min-w-6 px-1.5 rounded text-2xs text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800 cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none";
 
 /** What the user sees as the message's words: tool steps are not part of them. */
 function shownText(msg: UiMessage): string {

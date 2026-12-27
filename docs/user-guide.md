@@ -25,6 +25,7 @@ A guide to using **A.I.D.P** on your computer: connecting AI models, chatting wi
 | Let the AI do a whole task by itself, installs included | [Hyper Mode](#hyper-mode) |
 | Ask the AI to add an MCP tool for me | [Hyper Mode](#hyper-mode) |
 | Change the theme or default model | [Settings](#6-settings) |
+| Make the text, or everything, bigger or smaller | [Settings](#6-settings) |
 | Fix an error message | [Troubleshooting](#7-troubleshooting) |
 
 ---
@@ -177,7 +178,7 @@ With no folder open, **Continue in &lt;folder&gt;** reopens the folder you used 
 - **Delete:** asks first, then moves it to the Recycle Bin (Windows) or Trash (macOS, Linux), where you can restore it.
 - Rename, move and delete wait while a file has unsaved changes or an AI change is waiting for Accept or Reject: save or close it first.
 - **New file and New folder:** the two buttons above the tree. The name box starts in the folder you last clicked (or the folder of the file you last opened); type a name, or a path like `utils/date.ts` to make missing folders too, and press Enter (Esc cancels). A new file opens in a tab. Names that already exist are refused, and nothing can be made outside the opened folder or inside `.git`.
-- **Editor tabs (Centre):** CodeMirror 6 editor with syntax highlighting, dirty tab indicators, conflict detection for files modified on disk, and preservation of line endings (LF/CRLF) and UTF-8 BOM.
+- **Editor tabs (Centre):** CodeMirror 6 editor with syntax highlighting, dirty tab indicators, conflict detection for files modified on disk, and preservation of line endings (LF/CRLF) and UTF-8 BOM. **Tab** adds one level of indentation, the way the file is already indented (tabs, or 2, 4 or 8 spaces); with lines selected it indents them, and **Shift+Tab** takes a level back. To leave the editor with the keyboard, press **Escape**, then **Tab**.
 - **Error underlines:** JavaScript, TypeScript (including JSX and `.d.ts`), Rust, JSON, YAML and XML files get a red squiggly line under syntax mistakes (a stray brace, a missing comma, an unclosed tag). Hover for the message; JavaScript and TypeScript messages come from TypeScript itself, such as `',' expected.`. The line below the file shows the count; click it or press `Ctrl+Shift+M` for the list, and `F8` jumps to the next problem. Only syntax is checked, not types or names. Other languages aren't checked yet, and JSON files that allow comments, like `tsconfig.json`, are skipped. The first JS/TS check after starting (or after 5 minutes without one) takes a moment longer while the checker loads.
 - **AI Panel (Right):** Context-aware conversation with access to open file tabs and active selections.
 - **Terminal (Bottom):** Built-in native terminal (`powershell.exe` on Windows, `$SHELL` on Unix). Toggle open/closed using the terminal icon or `Ctrl+\`. A server the agent starts (for example `npm run dev`) gets its own read-only tab beside **Terminal**, with a green dot while it runs; × stops it. Servers also stop when you open another folder or quit A.I.D.P.
@@ -277,6 +278,9 @@ Open the **Settings** tab in the top navigation:
 - **Default model:** Select the model that automatically loads when starting new chats or opening workspaces.
 - **Your instructions:** text added to every chat and task (see [Instructions](#instructions)).
 - **Theme:** Pick **System** (follows your OS light or dark mode), **Dark**, **Light**, **Glass** (frosted panels over a soft colour backdrop), **Soft** (raised and pressed shapes), **Cyber** (dark navy with cyan edges and monospace labels) or **Elegant** (ivory with serif headings). Each button shows the theme's colours. The code editor, code blocks in replies and the terminal match the theme's dark or light base.
+- **Size:** two settings, both remembered when you close the app.
+  - **Font size** (Small, Default, Large, Extra large) changes the text only: chat, editor, terminal and the rest.
+  - **Zoom** (50% to 200%) makes everything bigger or smaller. Use **−**, **+** and **Reset** here, or from anywhere in the app: `Ctrl` (`Cmd` on a Mac) and `+` or `−`, `Ctrl` and the scroll wheel, a two-finger pinch on a touchpad, and `Ctrl+0` for 100%. In the terminal, `Ctrl+Shift+−` still means undo and doesn't zoom. At a big zoom or in a small window, **Chat** and **Workspace** scroll sideways when their panels don't fit.
 - **Keep local models loaded:** Configure how long Ollama models stay in memory after a reply (Ollama default 5 min, 5 min, 30 min, 1 hour, until Free memory, or unload after each reply).
 - **Updates:** Shows the version you run. The app checks GitHub for a new version once, 10 seconds after it starts; turn **Check for updates at start** off to stop that, and use **Check for updates** to check by hand. A new version shows a bar at the top with **Install and restart** and **Later**. Nothing installs until you click Install, and the app asks you to save your files first. Updates are signed, and the app refuses one whose signature doesn't match.
 - **Outside tools (MCP):** Add, test, turn on or off, and remove MCP tool servers (programs or online services, with sign-in), or fill in the **Browser checks** preset. In [Hyper Mode](#hyper-mode) you can also ask the AI to add one. Never put passwords or tokens into commands (they are saved in SQLite as plain text).

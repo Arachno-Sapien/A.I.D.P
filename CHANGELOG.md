@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Zoom:** make everything bigger or smaller, from 50% to 200%. Use Ctrl (Cmd on a Mac) and **+** or **−**, Ctrl and the scroll wheel, or a two-finger pinch on a touchpad; Ctrl and **0** goes back to 100%. **Settings → Size** has the same buttons. The app opens at the zoom you left.
+- **Font size:** **Settings → Size** has **Small**, **Default**, **Large** and **Extra large**. It changes the text only, in chat, the editor, the terminal and everywhere else.
+
+### Fixed
+- **Small window or big zoom:** when the panels don't fit side by side, **Workspace** and **Chat** now scroll sideways instead of cutting off the right edge.
+- **Message box stays in the window:** the cards shown before there is a model no longer push it out.
+- **Tab works in the editor:** in Workspace, **Tab** now indents (at the cursor, or every selected line) and **Shift+Tab** takes it back. Before, it jumped to the next button. It follows the file's own indentation, and so does a new line after **Enter**, which always used two spaces.
+
 ## [0.1.0-rc.21] - 2026-12-27
 
 ### Changed

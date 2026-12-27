@@ -44,7 +44,7 @@ function StoppedApp({ app, onChanged }: { app: LocalApp; onChanged: () => void }
     <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-white">{label}</h2>
-        <span className="text-[11px] px-2 py-0.5 rounded bg-neutral-800 text-amber-400">Stopped</span>
+        <span className="text-2xs px-2 py-0.5 rounded bg-neutral-800 text-amber-400">Stopped</span>
       </div>
       <p className="text-xs text-neutral-400">{label} is installed but its local server isn't running.</p>
       {opened && (

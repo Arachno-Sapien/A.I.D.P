@@ -6,6 +6,7 @@ export interface TerminalOpts {
   onInput(data: string): void;
   onResize(cols: number, rows: number): void;
   theme?: "dark" | "light";
+  fontSize?: number;
   /** A theme's own cursor colour (Cyber's accent). */
   cursor?: string;
 }
@@ -15,6 +16,7 @@ export interface MountedTerminal {
   fit(): void;
   focus(): void;
   setTheme(theme: "dark" | "light", cursor?: string): void;
+  setFontSize(px: number): void;
   dispose(): void;
   readonly cols: number;
   readonly rows: number;
@@ -52,7 +54,7 @@ export function mountTerminal(
   const term = new Xterm({
     fontFamily:
       "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-    fontSize: 12,
+    fontSize: opts.fontSize ?? 12,
     scrollback: 1000,
     theme: terminalTheme(initialTheme, opts.cursor),
     windowsPty: isWindows ? { backend: "conpty" } : undefined,
@@ -92,6 +94,11 @@ export function mountTerminal(
     focus: () => term.focus(),
     setTheme: (theme: "dark" | "light", cursor?: string) => {
       term.options.theme = terminalTheme(theme, cursor);
+    },
+    setFontSize: (px: number) => {
+      term.options.fontSize = px;
+      // Hidden (Settings is on screen): fitOnResize fits it when it shows again.
+      if (el.clientWidth > 0) performFit();
     },
     dispose: () => {
       term.dispose();

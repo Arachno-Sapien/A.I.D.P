@@ -17,6 +17,7 @@ const mockTermWrite = vi.fn();
 const mockTermFit = vi.fn();
 const mockTermDispose = vi.fn();
 const mockTermFocus = vi.fn();
+const mockTermSetFontSize = vi.fn();
 
 vi.mock("./term", () => ({
   mountTerminal: vi.fn().mockImplementation((_el, opts) => {
@@ -27,6 +28,8 @@ vi.mock("./term", () => ({
       fit: mockTermFit,
       dispose: mockTermDispose,
       focus: mockTermFocus,
+      setTheme: vi.fn(),
+      setFontSize: mockTermSetFontSize,
       cols: 80,
       rows: 24,
     };
@@ -61,6 +64,8 @@ vi.mock("../../lib/bindings", () => ({
 
 import { commands } from "../../lib/bindings";
 import { TerminalPanel } from "./TerminalPanel";
+import { mountTerminal } from "./term";
+import { useSettingsStore } from "../settings/store";
 import { useWorkspaceStore } from "./store";
 
 afterEach(() => {
@@ -89,6 +94,16 @@ describe("TerminalPanel", () => {
         expect.anything(),
       ),
     );
+  });
+
+  it("starts at the text size from Settings and follows a change", () => {
+    useSettingsStore.setState({ textSize: "large" });
+    render(<TerminalPanel />);
+    expect(vi.mocked(mountTerminal).mock.lastCall?.[1].fontSize).toBeCloseTo(13.8);
+
+    act(() => useSettingsStore.setState({ textSize: "small" }));
+    expect(mockTermSetFontSize.mock.lastCall?.[0]).toBeCloseTo(10.8);
+    useSettingsStore.setState({ textSize: "medium" });
   });
 
   it("streams output and input", () => {

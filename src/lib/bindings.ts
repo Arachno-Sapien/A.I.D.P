@@ -109,6 +109,9 @@ export const commands = {
 	getSettings: () => typedError<AppSettings, AppError_Serialize>(__TAURI_INVOKE("get_settings")),
 	setTheme: (theme: Theme) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_theme", { theme })),
 	setKeepAlive: (keepAlive: KeepAlive) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_keep_alive", { keepAlive })),
+	setTextSize: (textSize: TextSize) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_text_size", { textSize })),
+	/**  Saves the zoom (which checks it), then zooms the window. */
+	setZoom: (percent: number) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_zoom", { percent })),
 	setCheckUpdates: (enabled: boolean) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_check_updates", { enabled })),
 	setCustomInstructions: (text: string) => typedError<null, AppError_Serialize>(__TAURI_INVOKE("set_custom_instructions", { text })),
 	listMcpServers: () => typedError<ServerConfig_Serialize[], AppError_Serialize>(__TAURI_INVOKE("list_mcp_servers")),
@@ -186,6 +189,9 @@ export type AppSettings = {
 	checkUpdatesAtStart: boolean,
 	/**  Added to every chat and task (decision 0046); empty means none. */
 	customInstructions: string,
+	textSize: TextSize,
+	/**  Percent. */
+	zoom: number,
 };
 
 export type Attachment = Attachment_Serialize | Attachment_Deserialize;
@@ -586,6 +592,8 @@ export type StoredMessage_Serialize = {
 export type TerminalEvent = { event: "output"; data: string } | { event: "exit" } | 
 /**  What a coding agent on a cloud model has used so far (decision 0045). */
 { event: "usage"; data: HarnessUse };
+
+export type TextSize = "small" | "medium" | "large" | "extraLarge";
 
 export type Theme = "dark" | "light" | "system" | "glass" | "soft" | "cyber" | "elegant";
 

@@ -83,11 +83,11 @@ export function AttachmentChip({ attachment, onRemove }: AttachmentChipProps) {
       )}
       <span className="min-w-0">
         <span className="block truncate">{attachment.name}</span>
-        <span className="block text-[10px] text-neutral-500">
+        <span className="block text-3xs text-neutral-500">
           {formatSize(attachment.size)}
         </span>
         {attachment.warning && (
-          <span className="flex items-center gap-1 text-[10px] text-amber-400">
+          <span className="flex items-center gap-1 text-3xs text-amber-400">
             <TriangleAlert size={10} aria-hidden="true" />
             {attachment.warning}
           </span>

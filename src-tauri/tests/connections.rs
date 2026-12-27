@@ -1486,7 +1486,7 @@ async fn pull_refuses_bad_names_and_a_second_pull() {
 
 #[tokio::test]
 async fn settings_round_trip() {
-    use aidp_lib::connections::{KeepAlive, Theme};
+    use aidp_lib::connections::{KeepAlive, TextSize, Theme};
 
     let store = Arc::new(MemoryStore::default());
     let services = create_services(store);
@@ -1495,7 +1495,11 @@ async fn settings_round_trip() {
     assert_eq!(initial.theme, Theme::Dark);
     assert_eq!(initial.keep_alive, KeepAlive::OllamaDefault);
     assert!(initial.check_updates_at_start);
+    assert_eq!(initial.text_size, TextSize::Medium);
+    assert_eq!(initial.zoom, 100);
 
+    services.set_text_size(TextSize::ExtraLarge).expect("set text size");
+    services.set_zoom(150).expect("set zoom");
     services.set_theme(Theme::Light).expect("set theme");
     services
         .set_keep_alive(KeepAlive::OneHour)
@@ -1506,12 +1510,35 @@ async fn settings_round_trip() {
     assert_eq!(updated.theme, Theme::Light);
     assert_eq!(updated.keep_alive, KeepAlive::OneHour);
     assert!(!updated.check_updates_at_start);
+    assert_eq!(updated.text_size, TextSize::ExtraLarge);
+    assert_eq!(updated.zoom, 150);
 
     let ollama_id = services
         .ensure_ollama_connection()
         .expect("ensure ollama connection");
     let options = services.model_options(ollama_id, "any_model");
     assert_eq!(options.keep_alive, Some(3600));
+}
+
+#[test]
+fn zoom_stays_between_50_and_200() {
+    let services = create_services(Arc::new(MemoryStore::default()));
+
+    for percent in [50, 200] {
+        services.set_zoom(percent).expect("set zoom");
+    }
+    for percent in [49, 201] {
+        assert!(matches!(
+            services.set_zoom(percent),
+            Err(AppError::InvalidInput { .. })
+        ));
+    }
+    assert_eq!(services.get_settings().expect("read settings").zoom, 200);
+
+    for stored in ["big", "", "49", "201", "-100"] {
+        services.set_setting("zoom", stored).expect("store");
+        assert_eq!(services.get_settings().expect("read settings").zoom, 100);
+    }
 }
 
 #[test]

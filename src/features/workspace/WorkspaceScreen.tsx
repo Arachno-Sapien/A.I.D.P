@@ -196,7 +196,7 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
     // `recent` is newest first, so its head is the folder used last.
     const [last, ...older] = recent;
     return (
-      <div className="app-shell flex-1 flex flex-col items-center justify-center p-6 bg-neutral-950 text-neutral-100">
+      <div className="app-shell flex-1 flex flex-col items-center justify-center-safe min-h-0 overflow-y-auto p-6 bg-neutral-950 text-neutral-100">
         <div className="max-w-md w-full bg-neutral-900 border border-neutral-800 rounded-xl p-8 shadow-xl text-center">
           <h2 className="text-base font-semibold text-white mb-2">
             No folder open
@@ -226,7 +226,7 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
               <span className="block text-xs font-semibold truncate">
                 Continue in {folderName(last)}
               </span>
-              <span className="block text-[11px] font-mono text-neutral-700 truncate">
+              <span className="block text-2xs font-mono text-neutral-700 truncate">
                 {last}
               </span>
             </button>
@@ -282,7 +282,7 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
           <span className="font-semibold text-xs text-neutral-200 truncate">
             {info.name}
           </span>
-          <span className="text-[11px] font-mono text-neutral-500 truncate">
+          <span className="text-2xs font-mono text-neutral-500 truncate">
             {info.path}
           </span>
         </div>
@@ -360,8 +360,8 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
         </div>
       )}
 
-      {/* Main 3 Columns: the side panels shrink to their minimum before anything overflows */}
-      <div ref={columnsRef} className="flex-1 flex min-h-0">
+      {/* Main 3 Columns: the side panels shrink to their minimum, then the row scrolls sideways */}
+      <div ref={columnsRef} className="flex-1 flex min-h-0 overflow-x-auto overflow-y-hidden">
         {/* Left: Tree (hidden, not unmounted, so it keeps its state) */}
         <div
           data-testid="files-panel"

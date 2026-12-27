@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useWorkspaceStore } from "./store";
 
 const button =
-  "px-2 py-0.5 rounded text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default";
+  "px-2 py-0.5 rounded text-2xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default";
 
 /** What the agent wrote without asking, to keep or undo when it finishes (decision 0028). */
 export function ReviewCard() {

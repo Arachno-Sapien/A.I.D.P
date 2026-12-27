@@ -96,6 +96,27 @@ describe("mountTerminal", () => {
     expect(onResize).toHaveBeenCalledWith(120, 40);
   });
 
+  it("starts at the given text size and follows it, fitting only while shown", () => {
+    const el = document.createElement("div");
+    const term = mountTerminal(el, { onInput: vi.fn(), onResize: vi.fn(), fontSize: 13.8 });
+    expect(capturedOptions.fontSize).toBe(13.8);
+
+    // Hidden (0 wide): a fit now would shrink the running program.
+    mockFit.mockClear();
+    term.setFontSize(10.8);
+    expect(capturedOptions.fontSize).toBe(10.8);
+    expect(mockFit).not.toHaveBeenCalled();
+  });
+
+  it("fits again when the text size changes on screen", () => {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "clientWidth", { value: 600 });
+    const term = mountTerminal(el, { onInput: vi.fn(), onResize: vi.fn() });
+    mockFit.mockClear();
+    term.setFontSize(15.6);
+    expect(mockFit).toHaveBeenCalled();
+  });
+
   it("terminal follows the theme", () => {
     const el = document.createElement("div");
     const term = mountTerminal(el, { onInput: vi.fn(), onResize: vi.fn() });

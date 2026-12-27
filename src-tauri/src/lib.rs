@@ -116,6 +116,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::settings::get_settings,
         commands::settings::set_theme,
         commands::settings::set_keep_alive,
+        commands::settings::set_text_size,
+        commands::settings::set_zoom,
         commands::settings::set_check_updates,
         commands::settings::set_custom_instructions,
         commands::mcp::list_mcp_servers,
@@ -185,6 +187,22 @@ pub fn run() -> tauri::Result<()> {
                     hub.stop_idle(mcp::IDLE_STOP).await;
                 }
             });
+            // Built here, after the state it uses, not by Tauri ("create": false),
+            // for the zoom hotkeys. Without them WebView2 keeps a touchpad pinch to
+            // itself. Windows only: elsewhere Tauri adds a script that zooms by itself.
+            let config = app
+                .config()
+                .app
+                .windows
+                .first()
+                .ok_or("tauri.conf.json has no window")?;
+            let window = tauri::WebviewWindowBuilder::from_config(app, config)?
+                .zoom_hotkeys_enabled(cfg!(windows))
+                .build()?;
+            // Zoomed before the page shows. A failure here leaves it at 100%.
+            if let Ok(settings) = app.state::<connections::Services>().get_settings() {
+                let _ = window.set_zoom(f64::from(settings.zoom) / 100.0);
+            }
             Ok(())
         })
         .manage(commands::attachments::DropWatch::default())

@@ -216,7 +216,7 @@ Eight SQLite tables in one local file, read and written only by Rust. No table e
 | models | Models the user chose to show | id, connection\_id, model\_id, display\_name, context\_window, supports\_tools, supports\_vision (migration 6), num\_ctx, effort, effort\_support (migration 10), is\_default, hidden |
 | conversations | One row per chat | id, title, workspace\_path (null for plain chats), created\_at, updated\_at, pinned, archived |
 | messages | Every message in a chat | id, conversation\_id, role, content\_parts (JSON: text, chips, target, tool\_call and tool\_result), model\_name, model\_ref, status (complete / stopped / error), error\_kind, tokens\_in, tokens\_out, created\_at |
-| settings | App preferences | key, value (theme, default model, keep\_alive, recent workspaces, the user's instructions, the answer per folder for its `AGENTS.md`) |
+| settings | App preferences | key, value (theme, font size, zoom, default model, keep\_alive, recent workspaces, the user's instructions, the answer per folder for its `AGENTS.md`) |
 | mcp\_servers | Outside tool (MCP) servers (migration 7) | id, name, command, enabled |
 | message\_hex | Index of the hex runs (64+ characters) each message mentions, so checking whether an attachment is still used is a lookup, not a read of every message (migration 11). Filled when a message is saved, in the same transaction, and removed with it | message\_id, hex, long (run over 64 characters) |
 
@@ -256,7 +256,7 @@ Four screens: Chat, Workspace, Models, and Settings. A first-time user lands on 
 - Local servers (M6, decisions 0034 and 0035): LM Studio, Bionic or Jan running and not yet added shows under **Running on this computer** with Add. One installed with its server off gets a **Stopped** card: Start for LM Studio, Open Jan for Jan.
 - Effort (M6, decision 0033): each model has an Effort select (Default, Low, Medium, High) on the Models screen, for local models too, and beside the model picker. It is turned off for a model that doesn't take it.
 
-**Settings:** Your instructions, added to every chat and task (M6, decision 0046), theme (M6, decision 0020: System, Dark, Light, Glass, Soft, Cyber, Elegant, each a button with its three colours; the editor, diff, code blocks and terminal follow the theme's dark or light base), default model, keep\_alive, chat history location. Chats are exported one at a time from the chat list (decision 0047); "export all chats" isn't built. Updates (M6): the version, **Check for updates at start**, and **Check for updates**; a found update shows a bar under the header with **Install and restart** and **Later**. Outside tools (MCP) (M6, decisions 0025–0027): list, add, test, turn on/off and remove stdio MCP servers, plus a **Browser checks** preset. Coding agents (M6, decision 0044): the user's own for **Open in…**, a name and a command with `{model}`.
+**Settings:** Your instructions, added to every chat and task (M6, decision 0046), theme (M6, decision 0020: System, Dark, Light, Glass, Soft, Cyber, Elegant, each a button with its three colours; the editor, diff, code blocks and terminal follow the theme's dark or light base), Size (M6, decision 0048: font size for text only, and zoom for the whole window from 50% to 200%, also by Ctrl/Cmd + and −, Ctrl and the wheel, and a touchpad pinch), default model, keep\_alive, chat history location. Chats are exported one at a time from the chat list (decision 0047); "export all chats" isn't built. Updates (M6): the version, **Check for updates at start**, and **Check for updates**; a found update shows a bar under the header with **Install and restart** and **Later**. Outside tools (MCP) (M6, decisions 0025–0027): list, add, test, turn on/off and remove stdio MCP servers, plus a **Browser checks** preset. Coding agents (M6, decision 0044): the user's own for **Open in…**, a name and a command with `{model}`.
 
 **Flow: add a cloud model**
 
@@ -489,7 +489,7 @@ For M1 only, the key comes from a git-ignored local config file. M2 replaces it 
 - [ ] Installers for Windows, macOS and Linux built by CI and published as a GitHub release
 - [ ] Auto-update tested from one version to the next
 - [x] Tested on an 8 GB RAM machine with a real project folder open
-- [ ] Outside tools (MCP): add, turn off, remove and test MCP servers in Settings; their tools work in the Workspace agent with every call approved; Browser checks preset works against a local dev server; refusal tests pass; RAM with a server running recorded
+- [x] Outside tools (MCP): add, turn off, remove and test MCP servers in Settings; their tools work in the Workspace agent with every call approved; Browser checks preset works against a local dev server; refusal tests pass; RAM with a server running recorded
 
 ## Risks and open questions
 

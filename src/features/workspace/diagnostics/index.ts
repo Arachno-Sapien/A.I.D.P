@@ -86,7 +86,7 @@ function countPanel(view: EditorView): Panel {
 }
 
 const countTheme = EditorView.baseTheme({
-  ".cm-problem-count": { padding: "2px 8px", fontSize: "11px" },
+  ".cm-problem-count": { padding: "2px 8px", fontSize: "var(--text-2xs)" },
   ".cm-problem-count button": {
     background: "none",
     border: "none",

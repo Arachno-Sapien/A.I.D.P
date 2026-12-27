@@ -45,7 +45,7 @@ The installers aren't code-signed yet (see the [code signing policy](#code-signi
 - Retry with another model: when a reply fails, for example on a provider's limit, pick another model under the error and it carries on from where the first one stopped.
 - Streamed replies with a Stop button, Markdown and code blocks you can copy, and chat history that survives a restart. Copy any message, edit yours and send it again, try the last reply again, or save a chat as a Markdown file. The chat list can be hidden (Ctrl+B) or resized, and chats can be pinned, archived or deleted.
 - Attachments: images, text or code files and PDFs, up to five per message, from the paperclip, a drop on the window, or a paste. Images go to models that can read them. A file's text, or a PDF's, goes in with your message. PDFs are read by a separate helper process with a time limit and a 1 GB memory cap, so a broken or booby-trapped PDF can't freeze the app or your computer.
-- Themes: Dark, Light, Glass, Soft, Cyber and Elegant, or follow your system's light or dark setting.
+- Themes: Dark, Light, Glass, Soft, Cyber and Elegant, or follow your system's light or dark setting. You can also change the font size and zoom.
 - A small footprint. The target is under 150 MB of RAM at idle with no model loaded, so your memory goes to the models instead of the app. The installed app measures about 128 MB on Windows.
 
 ## How your API keys are handled
@@ -145,7 +145,7 @@ v0.1 is split into seven milestones, and each one ends with an app that runs. Th
 4. M3: the coding workspace. File tree, editor, the AI panel, and edits as diffs. Done.
 5. M4: agent tools and a terminal. The model can read, search and edit files and run commands, each with your approval. Done.
 6. M5: Ollama, chat history and settings. Done.
-7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty-one release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. Still to do: a full live Browser checks run with a RAM reading while a server runs, then 0.1.0. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
+7. M6: the v0.1 release. Installers for Windows, macOS and Linux built by CI, auto-update, outside tools (MCP + Playwright Browser checks), and a test run on an 8 GB RAM machine. In progress: CI builds and signs the installers, twenty-one release candidates are out, auto-update works on Windows, and outside tools (the MCP client and the Browser checks preset) are built. The live Browser checks run is done, with the app at 159 MB while the browser server runs. Still to do: a last review, then 0.1.0. `0.1.0-rc.20` was checked by hand on Windows, macOS and Linux, and on a laptop with 8 GB of RAM.
 
 After v0.1 comes the practice area.
 

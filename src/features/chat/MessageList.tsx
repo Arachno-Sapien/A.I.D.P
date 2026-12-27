@@ -250,7 +250,7 @@ const MessageItem = memo(function MessageItem({
             ) : (
               <>
                 {msg.modelName && (
-                  <div className="text-[10px] text-neutral-400 font-mono mb-1 select-none">
+                  <div className="text-3xs text-neutral-400 font-mono mb-1 select-none">
                     {msg.modelName}
                   </div>
                 )}

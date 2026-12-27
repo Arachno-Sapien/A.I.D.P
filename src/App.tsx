@@ -8,6 +8,7 @@ import { ChatScreen } from "./features/chat/ChatScreen";
 import { ModelsScreen } from "./features/models/ModelsScreen";
 import { useModelsStore } from "./features/models/store";
 import { SettingsScreen } from "./features/settings/SettingsScreen";
+import { watchZoom } from "./features/settings/size";
 import { useSettingsStore } from "./features/settings/store";
 import { UpdateBar } from "./features/settings/UpdateBar";
 import { START_CHECK_DELAY_MS, useUpdatesStore } from "./features/settings/updates";
@@ -43,6 +44,8 @@ function App() {
   const dirtyPrompt = useWorkspaceStore((s) => s.dirtyPrompt);
   const { saveAll, discardAndProceed, cancelPrompt } =
     useWorkspaceStore.getState();
+
+  useEffect(() => watchZoom(), []);
 
   useEffect(() => {
     void useModelsStore.getState().refreshOllama();
@@ -105,7 +108,7 @@ function App() {
           alt="A.I.D.P"
           width={28}
           height={28}
-          className="h-7 w-7"
+          className="h-7 w-7 object-contain"
           draggable={false}
         />
         {/* Chat and Workspace in the middle; Models and Settings on the right. */}

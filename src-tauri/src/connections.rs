@@ -266,6 +266,39 @@ impl KeepAlive {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum TextSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+    ExtraLarge,
+}
+
+impl TextSize {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+            Self::ExtraLarge => "extraLarge",
+        }
+    }
+
+    pub fn from_str_opt(s: Option<&str>) -> Self {
+        match s {
+            Some("small") => Self::Small,
+            Some("large") => Self::Large,
+            Some("extraLarge") => Self::ExtraLarge,
+            _ => Self::Medium,
+        }
+    }
+}
+
+/// The zoom levels the app accepts, in percent.
+const ZOOM_RANGE: std::ops::RangeInclusive<u16> = 50..=200;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
@@ -274,6 +307,9 @@ pub struct AppSettings {
     pub check_updates_at_start: bool,
     /// Added to every chat and task (decision 0046); empty means none.
     pub custom_instructions: String,
+    pub text_size: TextSize,
+    /// Percent.
+    pub zoom: u16,
 }
 
 pub(crate) const CUSTOM_INSTRUCTIONS_KEY: &str = "custom_instructions";
@@ -834,6 +870,12 @@ impl Services {
             check_updates_at_start: self.setting("check_updates_at_start")?.as_deref()
                 != Some("false"),
             custom_instructions: self.setting(CUSTOM_INSTRUCTIONS_KEY)?.unwrap_or_default(),
+            text_size: TextSize::from_str_opt(self.setting("text_size")?.as_deref()),
+            zoom: self
+                .setting("zoom")?
+                .and_then(|stored| stored.parse().ok())
+                .filter(|percent| ZOOM_RANGE.contains(percent))
+                .unwrap_or(100),
         })
     }
 
@@ -862,6 +904,19 @@ impl Services {
 
     pub fn set_keep_alive(&self, keep_alive: KeepAlive) -> Result<(), AppError> {
         self.set_setting("keep_alive", keep_alive.as_str())
+    }
+
+    pub fn set_text_size(&self, text_size: TextSize) -> Result<(), AppError> {
+        self.set_setting("text_size", text_size.as_str())
+    }
+
+    pub fn set_zoom(&self, percent: u16) -> Result<(), AppError> {
+        if !ZOOM_RANGE.contains(&percent) {
+            return Err(AppError::InvalidInput {
+                message: "Zoom goes from 50% to 200%.".to_string(),
+            });
+        }
+        self.set_setting("zoom", &percent.to_string())
     }
 
     pub fn ensure_ollama_connection(&self) -> Result<u32, AppError> {

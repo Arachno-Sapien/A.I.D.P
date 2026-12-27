@@ -105,7 +105,7 @@ export function ChatScreen({
         <HyperToggle store={useChatStore} />
       </ModelPicker>
 
-      <div ref={rowRef} className="flex-1 flex flex-row min-h-0">
+      <div ref={rowRef} className="flex-1 flex flex-row min-h-0 overflow-x-auto overflow-y-hidden">
         {listOpen && (
           <>
             <ConversationList width={listWidth} />
@@ -124,7 +124,7 @@ export function ChatScreen({
         <div className="flex-1 flex flex-col" style={{ minWidth: CHAT_MIN }}>
           {/* Main Content Area */}
           {loaded && loadError ? (
-            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+            <div className="flex-1 flex flex-col items-center justify-center-safe min-h-0 overflow-y-auto p-6 text-center">
               <div className="max-w-md w-full bg-neutral-900 border border-red-900/60 rounded-xl p-8 shadow-xl">
                 <h2 className="text-base font-semibold text-red-200 mb-2">
                   Unable to load models
@@ -134,7 +134,7 @@ export function ChatScreen({
             </div>
           ) : loaded && chatModels.length === 0 ? (
             cloudConnections.length === 0 && isOllamaRunning ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+              <div className="flex-1 flex flex-col items-center justify-center-safe min-h-0 overflow-y-auto p-6 text-center">
                 <div className="max-w-md w-full bg-neutral-900 border border-neutral-800 rounded-xl p-8 shadow-xl">
                   <h2 className="text-base font-semibold text-white mb-2">
                     Download a local model
@@ -152,7 +152,7 @@ export function ChatScreen({
                 </div>
               </div>
             ) : cloudConnections.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+              <div className="flex-1 flex flex-col items-center justify-center-safe min-h-0 overflow-y-auto p-6 text-center">
                 <div className="max-w-md w-full bg-neutral-900 border border-neutral-800 rounded-xl p-8 shadow-xl">
                   <h2 className="text-base font-semibold text-white mb-2">
                     Add a model to start chatting
@@ -171,7 +171,7 @@ export function ChatScreen({
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center">
+              <div className="flex-1 flex flex-col items-center justify-center-safe min-h-0 overflow-y-auto p-6 text-center">
                 <div className="max-w-md w-full bg-neutral-900 border border-neutral-800 rounded-xl p-8 shadow-xl">
                   <h2 className="text-base font-semibold text-white mb-2">
                     Choose which models to use

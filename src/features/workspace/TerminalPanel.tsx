@@ -2,6 +2,7 @@ import { Channel } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { commands, type HarnessUse, type ServerInfo, type TerminalEvent } from "../../lib/bindings";
 import { useSettingsStore } from "../settings/store";
+import { TEXT_SCALE } from "../settings/size";
 import { THEMES } from "../settings/themes";
 import { appErrorText } from "../chat/appErrorText";
 import { harnessLabel, maxTerminalHeight, useWorkspaceStore } from "./store";
@@ -28,6 +29,11 @@ function useTerminalTheme() {
   return { resolved, cursor };
 }
 
+/** The terminal's text in pixels: 12, times the Font size setting. */
+function useTerminalFontSize() {
+  return useSettingsStore((s) => 12 * TEXT_SCALE[s.textSize]);
+}
+
 /** 48.2k, 1.3M: short enough for the line above a terminal. */
 function shortCount(n: number): string {
   if (n < 1000) return String(n);
@@ -42,7 +48,7 @@ function UsageLine({ billedTo, used }: { billedTo: string | null; used: HarnessU
   return (
     // No aria-live: it changes with every request.
     <p
-      className="px-3 py-0.5 text-[11px] text-neutral-400 truncate shrink-0"
+      className="px-3 py-0.5 text-2xs text-neutral-400 truncate shrink-0"
       title={said((n) => n.toLocaleString("en-US"))}
     >
       {billedTo !== null && `Billed to your ${billedTo} key: `}
@@ -73,16 +79,22 @@ function ServerView({ id, onExit }: { id: number; onExit: () => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const { resolved, cursor } = useTerminalTheme();
   const termRef = useRef<MountedTerminal | null>(null);
-  // Read when the view mounts; later theme changes go through setTheme.
-  const themeRef = useRef({ resolved, cursor });
+  const fontSize = useTerminalFontSize();
+  // Read when the view mounts; later changes go through setTheme and setFontSize.
+  const themeRef = useRef({ resolved, cursor, fontSize });
 
   useEffect(() => {
     termRef.current?.setTheme(resolved, cursor);
   }, [resolved, cursor]);
 
   useEffect(() => {
+    termRef.current?.setFontSize(fontSize);
+  }, [fontSize]);
+
+  useEffect(() => {
     if (!containerRef.current) return;
     const term = mountTerminal(containerRef.current, {
+      fontSize: themeRef.current.fontSize,
       theme: themeRef.current.resolved,
       cursor: themeRef.current.cursor,
       onInput: () => {},
@@ -146,6 +158,7 @@ function PtyView({ id, visible, intro, note, cloud, open }: PtyViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [used, setUsed] = useState<HarnessUse | null>(null);
   const { resolved, cursor } = useTerminalTheme();
+  const fontSize = useTerminalFontSize();
   // Read at each start; a new render must not restart the program.
   const startRef = useRef({ intro, open });
   startRef.current = { intro, open };
@@ -153,6 +166,10 @@ function PtyView({ id, visible, intro, note, cloud, open }: PtyViewProps) {
   useEffect(() => {
     termRef.current?.setTheme(resolved, cursor);
   }, [resolved, cursor]);
+
+  useEffect(() => {
+    termRef.current?.setFontSize(fontSize);
+  }, [fontSize]);
 
   const start = useCallback(async () => {
     const term = termRef.current;
@@ -190,6 +207,7 @@ function PtyView({ id, visible, intro, note, cloud, open }: PtyViewProps) {
     if (!containerRef.current) return;
 
     const term = mountTerminal(containerRef.current, {
+      fontSize,
       theme: resolved,
       cursor,
       onInput: (data) => {
@@ -220,12 +238,12 @@ function PtyView({ id, visible, intro, note, cloud, open }: PtyViewProps) {
 
   return (
     <div hidden={!visible} className="flex-1 min-h-0 flex flex-col overflow-hidden bg-neutral-950">
-      {note && <p className="px-3 py-0.5 text-[11px] text-neutral-400">{note}</p>}
+      {note && <p className="px-3 py-0.5 text-2xs text-neutral-400">{note}</p>}
       {cloud && <UsageLine billedTo={cloud.billedTo} used={used} />}
       {used?.paused && !isExited && (
         <div
           role="alert"
-          className="self-start mx-2 mt-1 flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-[11px]"
+          className="self-start mx-2 mt-1 flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-2xs"
         >
           <span>Paused after 1,000,000 new tokens.</span>
           <button
@@ -240,13 +258,13 @@ function PtyView({ id, visible, intro, note, cloud, open }: PtyViewProps) {
       {error && (
         <div
           role="alert"
-          className="self-start mx-2 mt-1 text-red-400 bg-red-950/40 px-2 py-0.5 rounded border border-red-800/40 text-[11px]"
+          className="self-start mx-2 mt-1 text-red-400 bg-red-950/40 px-2 py-0.5 rounded border border-red-800/40 text-2xs"
         >
           {error}
         </div>
       )}
       {isExited && (
-        <div className="self-start mx-2 mt-1 flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-[11px]">
+        <div className="self-start mx-2 mt-1 flex items-center gap-2 text-amber-400 bg-amber-950/40 px-2 py-0.5 rounded border border-amber-800/40 text-2xs">
           <span>Process exited.</span>
           <button
             type="button"

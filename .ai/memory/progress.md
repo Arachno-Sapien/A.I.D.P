@@ -10,7 +10,7 @@ Plan approved by the human on 2026-10-31 with the defaults for D1 to D6: phase d
 - [ ] Installers for Windows, macOS and Linux built by CI and published as a GitHub release
 - [x] Auto-update tested from one version to the next (rc.1 → rc.2 on Windows, 2026-10-31: the human's report plus the installed version)
 - [x] Tested on an 8 GB RAM machine with a real project open (rc.20 on a Lenovo ThinkPad, the human, 2026-12-27)
-- [ ] Outside tools (MCP): add/turn off/remove/test MCP servers in Settings, Workspace agent tools with approval, Browser checks preset, refusal tests, RAM with a server running recorded
+- [x] Outside tools (MCP): add/turn off/remove/test MCP servers in Settings, Workspace agent tools with approval, Browser checks preset, refusal tests, RAM with a server running recorded (live check on rc.21, 2026-12-27, `docs/phases/M6.md`)
 
 Carry-overs: `docs/phases/M4.md` and `docs/phases/M5.md`, "What's left → To M6" (release RAM with the terminal and a local model, a job object for orphan processes, full-width lookalikes in commands, the cut-off Agent label). The human answered the OS question: v0.1 ships on Windows, macOS and Linux (decision 0016).
 
@@ -58,5 +58,5 @@ After 0.1.0: find the cause of the RAM peak while a long local reply streams (`k
 ## Next 3 tasks
 
 1. Effort live check with the human's keys (checklist in `.ai/memory/log/2026-11-21-m6-effort-levels.md`).
-2. Task 8 live check: test Outside tools & Browser checks preset (`@playwright/mcp@0.0.85`) in `npm run tauri dev`, and measure Task Manager RAM with a server running (plus RAM with Dark/Glass and `.ts` worker).
+2. The Tab key fix and zoom and font size (decision 0048) are ready (branch `m6-instructions`); release them as rc.22 when the human says so, and look for the quit problem (`known-issues.md`, 2026-12-27).
 3. Review the whole M6 diff, `0.1.0`, and close M6 with the human (Task 8).

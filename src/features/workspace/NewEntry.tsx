@@ -28,7 +28,7 @@ export function NewEntry({ open, onToggle, onClose, onCreate }: NewEntryProps) {
   return (
     <div className="border-b border-neutral-800">
       <div className="flex items-center justify-between px-2 py-1">
-        <span className="text-[11px] font-medium text-neutral-500 select-none">Files</span>
+        <span className="text-2xs font-medium text-neutral-500 select-none">Files</span>
         <div className="flex items-center gap-0.5">
           <button
             type="button"
@@ -118,11 +118,11 @@ function NameBox({
         className="w-full px-2 py-1 text-xs font-mono rounded bg-neutral-950 border border-neutral-700 text-neutral-100 placeholder:text-neutral-600 focus:border-neutral-400 focus:outline-none"
       />
       {error ? (
-        <p role="alert" className="mt-1 text-[11px] text-red-400">
+        <p role="alert" className="mt-1 text-2xs text-red-400">
           {error}
         </p>
       ) : (
-        <p id="new-entry-hint" className="mt-1 text-[11px] text-neutral-500">
+        <p id="new-entry-hint" className="mt-1 text-2xs text-neutral-500">
           Enter to create, Esc to cancel. Missing folders are made too.
         </p>
       )}

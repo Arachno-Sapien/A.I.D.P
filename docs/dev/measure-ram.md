@@ -25,6 +25,8 @@ $p = Get-Process -Id $ids -ErrorAction SilentlyContinue
 $perf = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object { $ids -contains [int]$_.IDProcess }
 "{0:N0} MB Task Manager memory, {1:N0} MB private, {2:N0} MB working set, {3} processes" -f (($perf | Measure-Object WorkingSetPrivate -Sum).Sum / 1MB), (($p | Measure-Object PrivateMemorySize64 -Sum).Sum / 1MB), (($p | Measure-Object WorkingSet64 -Sum).Sum / 1MB), $p.Count
 ```
+**With an outside tool server running,** the server's processes are children of `aidp.exe` too, and the script counts them. List them apart, as Ollama's are: take only `aidp.exe` and its `msedgewebview2.exe` children as the app. And when the installed app is open as well, pick the process by its path, or the script measures whichever comes first.
+
 
 ## 3. What to measure
 
@@ -39,6 +41,7 @@ $perf = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process | Where-Object 
 | 2026-10-30 (M3) | release, Windows 11 | 127 MB | 155 MB (this repo, 510 files) | 200 MB |
 | 2026-10-31 (M6) | installed 0.1.0-rc.1, Windows 11 | 127 MB (126–143 over 96 s) | 189 MB (a 126-file project); 192 MB with the terminal open, its PowerShell (25 MB) included; 223–225 MB after a local-model reply with the terminal open, 197–199 MB without the shell | 200 MB |
 | 2026-10-31 (M6) | installed 0.1.0-rc.2, Windows 11, window maximized 1920×1080 | 128–129 MB (six readings over 80 s) | 151–169 MB (same project, three tabs, one AI reply); 246 MB with the terminal open (shell 26 MB, page 94, GPU process 85), 205 MB after closing it; after a local-model reply with the terminal open: **557 MB peak while streaming** (page 292, GPU process 197), 273 MB for the next 2 minutes, then 183 MB (160 without the shell; page 65, GPU process 54) from 5 minutes after the reply | 200 MB |
+| 2026-12-27 (M6) | release 0.1.0-rc.21, Windows 11, Dark, window 1024×640, debugging port open | 128–136 MB; 132–136 MB with an outside tool server added, not started | three files open, one agent reply, the Browser checks server running: 174–203 MB for 2 minutes, 174 MB, then **159 MB** from 4 minutes on (TypeScript worker stopped); 178 MB in Glass with the terminal open. Apart: the server 263 MB (node 107, Chromium 150, cmd 6) | 200 MB |
 
 The 223–225 MB reading came from streaming: every chunk rendered every earlier message again, so the page's memory jumped during a long reply, and every reply stayed on the page. Fixed after rc.1 (memoized message rows, then a virtualized message list).
 

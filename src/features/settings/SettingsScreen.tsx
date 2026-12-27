@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { appErrorText } from "../chat/appErrorText";
 import { parseModelKey, useModelsStore } from "../models/store";
+import { stepZoom } from "./size";
 import { useSettingsStore } from "./store";
 import { AllowedCommands } from "./AllowedCommands";
 import { CodingAgents } from "./CodingAgents";
 import { OutsideTools } from "./OutsideTools";
 import { THEMES } from "./themes";
 import { useUpdatesStore } from "./updates";
-import { commands, type KeepAlive, type Theme } from "../../lib/bindings";
+import { commands, type KeepAlive, type TextSize, type Theme } from "../../lib/bindings";
 
 /** System first, then every theme in the table, each with its three colours. */
 const THEME_OPTIONS: { id: Theme; label: string; swatch: string[] }[] = [
@@ -32,6 +33,106 @@ const KEEP_ALIVE_OPTIONS: { id: KeepAlive; label: string }[] = [
   { id: "untilFreed", label: "Until Free memory is clicked" },
   { id: "afterEachReply", label: "Unload after each reply" },
 ];
+
+const TEXT_SIZE_OPTIONS: { id: TextSize; label: string }[] = [
+  { id: "small", label: "Small" },
+  { id: "medium", label: "Default" },
+  { id: "large", label: "Large" },
+  { id: "extraLarge", label: "Extra large" },
+];
+
+const ZOOM_BUTTON =
+  "px-3 py-1.5 rounded-lg border border-neutral-800 bg-neutral-950 text-neutral-200 hover:border-neutral-700 hover:text-white transition-colors cursor-pointer aria-disabled:opacity-60 aria-disabled:cursor-default focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none";
+
+/** Font size (text only) and zoom (everything). */
+function Size() {
+  const { textSize, zoom, setTextSize, setZoom } = useSettingsStore(
+    useShallow((s) => ({
+      textSize: s.textSize,
+      zoom: s.zoom,
+      setTextSize: s.setTextSize,
+      setZoom: s.setZoom,
+    })),
+  );
+
+  // Unchanged at the ends of the range, where the button is shown as off.
+  const zoomIn = stepZoom(zoom, 1);
+  const zoomOut = stepZoom(zoom, -1);
+  const step = (next: number) => {
+    if (next !== zoom) void setZoom(next);
+  };
+
+  return (
+    <div className="app-raised p-5 rounded-xl bg-neutral-900 border border-neutral-800 space-y-3">
+      <div>
+        <h2 className="text-sm font-semibold text-white">Size</h2>
+        <p className="text-xs text-neutral-400 mt-0.5">
+          Font size changes the text only; zoom makes everything bigger or smaller.
+        </p>
+      </div>
+
+      <div role="group" aria-label="Font size" className="flex flex-wrap items-center gap-2 text-xs">
+        <span aria-hidden="true" className="text-neutral-300">
+          Font size
+        </span>
+        {TEXT_SIZE_OPTIONS.map((t) => {
+          const active = textSize === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => void setTextSize(t.id)}
+              className={`app-raised px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer focus-visible:ring-1 focus-visible:ring-neutral-400 focus-visible:outline-none ${
+                active
+                  ? "bg-accent/15 text-neutral-50 border-accent font-semibold"
+                  : "bg-neutral-950 text-neutral-300 border-neutral-800 hover:border-neutral-700 hover:text-white"
+              }`}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span aria-hidden="true" className="text-neutral-300">
+          Zoom
+        </span>
+        <button
+          type="button"
+          aria-label="Zoom out"
+          // Not disabled: that would drop the keyboard focus.
+          aria-disabled={zoomOut === zoom}
+          onClick={() => step(zoomOut)}
+          className={ZOOM_BUTTON}
+        >
+          −
+        </button>
+        <output aria-label="Zoom" className="min-w-12 text-center text-neutral-200">
+          {zoom}%
+        </output>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          aria-disabled={zoomIn === zoom}
+          onClick={() => step(zoomIn)}
+          className={ZOOM_BUTTON}
+        >
+          +
+        </button>
+        <button type="button" onClick={() => void setZoom(100)} className={ZOOM_BUTTON}>
+          Reset
+        </button>
+      </div>
+
+      <p className="text-xs text-neutral-400">
+        Also: Ctrl (Cmd on a Mac) and + or −, Ctrl and the scroll wheel, or a two-finger pinch;
+        Ctrl and 0 for 100%.
+      </p>
+    </div>
+  );
+}
 
 /** As in Rust (instructions.rs), which refuses more. */
 const INSTRUCTIONS_LIMIT = 4000;
@@ -274,6 +375,8 @@ export function SettingsScreen() {
           </div>
         </div>
 
+        <Size />
+
         {/* Section 3: Keep local models loaded */}
         <div className="app-raised p-5 rounded-xl bg-neutral-900 border border-neutral-800 space-y-3">
           <div>
@@ -308,7 +411,7 @@ export function SettingsScreen() {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="text-[10px] text-neutral-400 font-mono"
+                      className="text-3xs text-neutral-400 font-mono"
                     >
                       ✓
                     </span>

@@ -336,14 +336,14 @@ export function AiPanel({ onApply }: AiPanelProps) {
                   useWorkspaceStore.setState({ gitWarned: true });
                   setReviewAtEnd(true);
                 }}
-                className="px-1.5 py-0.5 bg-amber-600 hover:bg-amber-500 text-neutral-950 rounded text-[11px] font-semibold cursor-pointer"
+                className="px-1.5 py-0.5 bg-amber-600 hover:bg-amber-500 text-neutral-950 rounded text-2xs font-semibold cursor-pointer"
               >
                 Turn on
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmNoGit(false)}
-                className="px-1.5 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded text-[11px] cursor-pointer"
+                className="px-1.5 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 rounded text-2xs cursor-pointer"
               >
                 Cancel
               </button>
@@ -365,14 +365,14 @@ export function AiPanel({ onApply }: AiPanelProps) {
                       startNew();
                     }
                   }}
-                  className="px-1.5 py-0.5 bg-red-900/60 hover:bg-red-800 text-red-200 rounded text-[11px] cursor-pointer"
+                  className="px-1.5 py-0.5 bg-red-900/60 hover:bg-red-800 text-red-200 rounded text-2xs cursor-pointer"
                 >
                   Clear
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="px-1.5 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-neutral-200 rounded text-[11px] cursor-pointer"
+                  className="px-1.5 py-0.5 bg-neutral-800 hover:bg-neutral-700 text-neutral-400 hover:text-neutral-200 rounded text-2xs cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -396,7 +396,7 @@ export function AiPanel({ onApply }: AiPanelProps) {
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-neutral-800 border border-neutral-700/60 font-mono text-neutral-200">
               <span>{activeTab.name}</span>
               {isCut && (
-                <span className="text-neutral-400 font-sans text-[10px] ml-0.5">
+                <span className="text-neutral-400 font-sans text-3xs ml-0.5">
                   (cut to fit the model's context)
                 </span>
               )}

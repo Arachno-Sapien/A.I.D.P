@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useWorkspaceStore } from "./store";
 
 const BUTTON =
-  "px-2 py-1 rounded text-[11px] bg-neutral-800 hover:bg-neutral-700 text-neutral-200 cursor-pointer";
+  "px-2 py-1 rounded text-2xs bg-neutral-800 hover:bg-neutral-700 text-neutral-200 cursor-pointer";
 
 const BOX_ID = "follow-instructions";
 const READ_ID = "read-instructions";

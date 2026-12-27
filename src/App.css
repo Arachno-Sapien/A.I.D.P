@@ -2,6 +2,13 @@
 
 :root {
   color-scheme: dark;
+  /* The Font size setting (src/features/settings/size.ts). */
+  --type-scale: 1;
+}
+
+/* Text with no size class of its own follows the setting too. */
+body {
+  font-size: calc(1rem * var(--type-scale));
 }
 
 :root[data-base="light"] {
@@ -21,6 +28,14 @@
   --color-popup: #171717;
   --font-heading: var(--font-sans);
   --font-label: var(--font-sans);
+  /* Tailwind's text sizes and two smaller ones, times the Font size setting. */
+  --text-3xs: calc(0.625rem * var(--type-scale));
+  --text-2xs: calc(0.6875rem * var(--type-scale));
+  --text-xs: calc(0.75rem * var(--type-scale));
+  --text-sm: calc(0.875rem * var(--type-scale));
+  --text-base: calc(1rem * var(--type-scale));
+  --text-lg: calc(1.125rem * var(--type-scale));
+  --text-xl: calc(1.25rem * var(--type-scale));
 }
 
 /*

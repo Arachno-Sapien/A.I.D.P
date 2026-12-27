@@ -11,6 +11,8 @@ vi.mock("../../lib/bindings", () => ({
     }),
     setTheme: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setKeepAlive: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    setTextSize: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    setZoom: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setDefaultModel: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setCheckUpdates: vi.fn().mockResolvedValue({ status: "ok", data: null }),
     setCustomInstructions: vi.fn().mockResolvedValue({ status: "ok", data: null }),
@@ -40,6 +42,8 @@ describe("SettingsScreen", () => {
       loaded: true,
       loadError: null,
       customInstructions: "",
+      textSize: "medium",
+      zoom: 100,
     });
     useUpdatesStore.setState({
       version: null,
@@ -125,6 +129,48 @@ describe("SettingsScreen", () => {
     expect(screen.getByText("3900 of 4000 characters")).toBeTruthy();
   });
 
+  it("changes the font size", async () => {
+    render(<SettingsScreen />);
+    const group = screen.getByRole("group", { name: "Font size" });
+    const button = (name: string) => within(group).getByRole("button", { name });
+    expect(button("Default").getAttribute("aria-pressed")).toBe("true");
+    // Seen on screen; the group's own name is what a screen reader says.
+    expect(within(group).getByText("Font size").getAttribute("aria-hidden")).toBe("true");
+    await act(async () => fireEvent.click(button("Extra large")));
+    expect(commands.setTextSize).toHaveBeenCalledWith("extraLarge");
+    expect(button("Extra large").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("zooms in, out and back to 100%, and stops at the ends", async () => {
+    render(<SettingsScreen />);
+    const button = (name: string) =>
+      screen.getByRole("button", { name }) as HTMLButtonElement;
+    const shown = () => screen.getByRole("status", { name: "Zoom" }).textContent;
+    expect(shown()).toBe("100%");
+    await act(async () => fireEvent.click(button("Zoom in")));
+    expect(commands.setZoom).toHaveBeenLastCalledWith(110);
+    expect(shown()).toBe("110%");
+    await act(async () => fireEvent.click(button("Zoom out")));
+    expect(shown()).toBe("100%");
+
+    // Off at an end without being disabled, which would drop the keyboard focus.
+    const off = (name: string) => button(name).getAttribute("aria-disabled") === "true";
+    act(() => useSettingsStore.setState({ zoom: 200 }));
+    expect(off("Zoom in")).toBe(true);
+    expect(button("Zoom in").disabled).toBe(false);
+    vi.mocked(commands.setZoom).mockClear();
+    await act(async () => fireEvent.click(button("Zoom in")));
+    expect(commands.setZoom).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(button("Reset")));
+    expect(commands.setZoom).toHaveBeenLastCalledWith(100);
+    act(() => useSettingsStore.setState({ zoom: 50 }));
+    expect(off("Zoom out")).toBe(true);
+    expect(off("Zoom in")).toBe(false);
+    vi.mocked(commands.setZoom).mockClear();
+    await act(async () => fireEvent.click(button("Zoom out")));
+    expect(commands.setZoom).not.toHaveBeenCalled();
+  });
+
   it("changes the default model", async () => {
     render(<SettingsScreen />);
 
@@ -195,6 +241,7 @@ describe("SettingsScreen", () => {
       "Default model",
       "Your instructions",
       "Theme",
+      "Size",
       "Keep local models loaded",
       "Outside tools (MCP)",
       "Coding agents",

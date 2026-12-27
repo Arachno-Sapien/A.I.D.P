@@ -36,6 +36,8 @@ vi.mock("./lib/bindings", () => ({
         keepAlive: "ollamaDefault",
         checkUpdatesAtStart: false,
         customInstructions: "",
+        textSize: "medium",
+        zoom: 100,
       },
     }),
     setCustomInstructions: vi.fn(),
@@ -306,7 +308,7 @@ describe("App", () => {
     try {
       vi.mocked(commands.getSettings).mockResolvedValueOnce({
         status: "ok",
-        data: { theme: "dark", keepAlive: "ollamaDefault", checkUpdatesAtStart: on, customInstructions: "" },
+        data: { theme: "dark", keepAlive: "ollamaDefault", checkUpdatesAtStart: on, customInstructions: "", textSize: "medium", zoom: 100 },
       });
       vi.mocked(commands.checkUpdate).mockResolvedValue({ status: "ok", data: null });
       render(<App />);

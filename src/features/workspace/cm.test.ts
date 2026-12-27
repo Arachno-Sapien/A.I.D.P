@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { language } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
-import { createState, loadLanguage, mountDiff, mountView, setEditorTheme } from "./cm";
+import { createState, indentOf, loadLanguage, mountDiff, mountView, setEditorTheme } from "./cm";
 
 describe("cm", () => {
   it("createState sets up one-dark and basic setup", () => {
@@ -65,3 +65,63 @@ describe("cm", () => {
   });
 });
 
+
+describe("Tab in the editor", () => {
+  const press = (view: EditorView, key: "Tab" | "Escape", shiftKey = false) => {
+    const event = new KeyboardEvent("keydown", { key, code: key, keyCode: key === "Tab" ? 9 : 27, shiftKey, bubbles: true, cancelable: true });
+    view.contentDOM.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const open = (doc: string, filename: string, anchor: number, head = anchor) => {
+    const view = mountView(document.createElement("div"), createState(doc, filename));
+    view.dispatch({ selection: { anchor, head } });
+    return view;
+  };
+
+  it("adds one level at the cursor, up to the next stop", () => {
+    const view = open("a\nif (x) {\n    b\n}", "a.ts", 0);
+    press(view, "Tab");
+    expect(view.state.doc.line(1).text).toBe("    a");
+    // From column 5, a stop is 3 further.
+    view.dispatch({ selection: { anchor: 5 } });
+    press(view, "Tab");
+    expect(view.state.doc.line(1).text).toBe("    a   ");
+    expect(view.state.selection.main.head).toBe(8);
+    view.destroy();
+  });
+
+  it("indents the selected lines, and Shift+Tab takes it back", () => {
+    const view = open("one\ntwo\nthree", "a.ts", 0, 6);
+    press(view, "Tab");
+    expect(view.state.doc.toString()).toBe("  one\n  two\nthree");
+    press(view, "Tab", true);
+    expect(view.state.doc.toString()).toBe("one\ntwo\nthree");
+    view.destroy();
+  });
+
+  it("lets keyboard users out: Escape, then Tab, is left to the browser", () => {
+    const view = open("one", "a.ts", 0);
+    press(view, "Escape");
+    expect(press(view, "Tab")).toBe(false);
+    expect(view.state.doc.toString()).toBe("one");
+    view.destroy();
+  });
+
+  it("follows how the file is indented", () => {
+    const table: [string, string, string][] = [
+      ["f() {\n  a\n    b\n}", "a.ts", "  "],
+      ["f() {\n    a\n        b\n}", "a.ts", "    "],
+      ["f() {\n\ta\n}", "a.ts", "\t"],
+      // A comment's " * " lines say nothing about the code.
+      ["/**\n * x\n */\nf() {\n    /**\n     * y\n     */\n    a\n}", "a.ts", "    "],
+      ["", "a.ts", "  "],
+      ["", "src/main.py", "    "],
+      ["", "main.rs", "    "],
+      ["", "Makefile", "\t"],
+      ["", "main.go", "\t"],
+    ];
+    for (const [doc, filename, unit] of table) {
+      expect(indentOf(doc, filename), JSON.stringify([doc, filename])).toBe(unit);
+    }
+  });
+});
