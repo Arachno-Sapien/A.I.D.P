@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-rc.22] - 2026-12-27
+
 ### Added
 - **Zoom:** make everything bigger or smaller, from 50% to 200%. Use Ctrl (Cmd on a Mac) and **+** or **−**, Ctrl and the scroll wheel, or a two-finger pinch on a touchpad; Ctrl and **0** goes back to 100%. **Settings → Size** has the same buttons. The app opens at the zoom you left.
 - **Font size:** **Settings → Size** has **Small**, **Default**, **Large** and **Extra large**. It changes the text only, in chat, the editor, the terminal and everywhere else.
