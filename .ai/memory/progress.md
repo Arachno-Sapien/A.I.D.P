@@ -39,14 +39,15 @@ Carry-overs: `docs/phases/M4.md` and `docs/phases/M5.md`, "What's left → To M6
 
 ## In progress
 
-Nothing is claimed. Latest release: `0.1.0-rc.20` (2026-12-23, `log/2026-12-23-m6-instructions-chat.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
+Nothing is claimed. Latest release: `0.1.0-rc.21` (2026-12-27, `log/2026-12-27-m6-rc21-release.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
 
 Checked on Windows, macOS and Linux: on 2026-12-27 the human reported that `0.1.0-rc.20` was tested on Macs too and works, and that the app has now been checked on every system. The same day: it worked on a Lenovo ThinkPad with 8 GB of RAM with a real project open, and on a friend's MacBook it found the installed Ollama and showed models that machine can run.
 
-Prompt and harness audit 2026-12-27 (Claude Code, Opus 5.6), on `m6-instructions`, gate green, committed and pushed on the human's "commit & push these changes": agent runs on the newest Claude models no longer send back thinking after a change, Claude agent runs use the prompt cache, a reply cut off by its length limit says so with every provider, a message after the step limit carries the run on, and tool descriptions match the code. Report: `docs/superpowers/plans/2026-12-27-m6-prompt-and-harness-audit.md`. Next step: try an agent run on Opus 5.6 that starts an outside tool (needs an Anthropic key).
+Prompt and harness audit 2026-12-27 (Claude Code, Opus 5.6), on `m6-instructions`, gate green, committed and pushed on the human's "commit & push these changes", released in rc.21: agent runs on the newest Claude models no longer send back thinking after a change, Claude agent runs use the prompt cache, a reply cut off by its length limit says so with every provider, a message after the step limit carries the run on, and tool descriptions match the code. Report: `docs/superpowers/plans/2026-12-27-m6-prompt-and-harness-audit.md`. Next step: try an agent run on Opus 5.6 that starts an outside tool (needs an Anthropic key).
 
 ## Waiting on the human
 
+- Try rc.21, which nobody has yet: update the installed app, then send "go on" after an agent task used up its 25 steps, and run an agent task on Opus 5.6 that starts an outside tool (Anthropic key).
 - Not reported on by itself in rc.20: Export, project instructions (`AGENTS.md`), and **Open in…** with an agent of their own and with a cloud model on their own key.
 - Never reported back: whether the taskbar shows the A.I.D.P icon after an update with no manual refresh (`installer-hooks.nsh`), Hyper Mode with a cloud model, a sign-in to a real online tool service, and Retry with another model.
 - SignPath Foundation: applied 2026-11-12, no reply yet. Once accepted, sign in the Windows release job as decision 0032 says.
