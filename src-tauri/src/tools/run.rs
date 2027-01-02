@@ -69,7 +69,7 @@ struct ServerArgs {
     server: u32,
 }
 
-/// The command as the user will see it on the card, or why it can't be shown exactly.
+/// The command as the user will see it on the card, or why it can't be shown or run exactly.
 fn check_command(name: &str, command: String) -> Result<String, String> {
     // A carriage return is allowed only as part of CRLF.
     let lone_cr = command.replace("\r\n", "").contains('\r');
@@ -85,6 +85,16 @@ fn check_command(name: &str, command: String) -> Result<String, String> {
             "Invalid arguments for {name}: the command contains a character (U+{:04X}) that some programs would receive as a different ASCII character. Use plain ASCII.",
             c as u32
         ));
+    }
+    // cmd.exe runs the first line only, and reports success.
+    if cfg!(windows) && command.contains('\n') {
+        let line = command.trim();
+        if line.contains('\n') {
+            return Err(format!(
+                "Invalid arguments for {name}: on Windows only the first line of a command runs. Send it as one line, joining the commands with &&, or write a script file and run that."
+            ));
+        }
+        return Ok(line.to_string());
     }
     Ok(command)
 }
@@ -582,7 +592,7 @@ pub fn prepare_edit(
     let after = file.text.replacen(&old_norm, &new_norm, 1);
 
     Ok(Edit {
-        path: path.to_string(),
+        path: files::tree_path(path),
         before,
         after,
         line_ending: file.line_ending,
@@ -622,7 +632,7 @@ pub fn prepare_create(root: &Path, path: &str, text: &str) -> Result<NewFile, To
     paths::resolve_new(root, path).map_err(|e| refused(&e, path))?;
 
     Ok(NewFile {
-        path: path.to_string(),
+        path: files::tree_path(path),
         text: text.to_string(),
     })
 }

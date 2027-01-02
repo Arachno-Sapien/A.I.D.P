@@ -5,6 +5,7 @@ pub(crate) mod messages;
 pub(crate) mod responses;
 pub(crate) mod usage;
 
+use crate::gateway::http::Clients;
 use crate::gateway::sse::SseLines;
 use crate::gateway::ConnectionKind;
 use chat::{ChatReader, Counts, Memory, Translator};
@@ -241,12 +242,14 @@ impl Relay {
     ) -> Result<Lease, String> {
         let key = crate::mcp::oauth::random()?;
         let hash: [u8; 32] = Sha256::digest(key.as_bytes()).into();
+        let http = crate::gateway::http::client().map_err(|e| e.to_string())?;
+        let client = Clients::new(http).for_url(&upstream.base_url);
         let session = Session {
             id,
             upstream,
             model,
             cache_key: chat::random_id("aidp-"),
-            client: crate::gateway::http::client().map_err(|e| e.to_string())?,
+            client,
             cancel: CancellationToken::new(),
             memory: Mutex::default(),
             meter: Mutex::new(Meter { used: Use::default(), pause_at: PAUSE_AFTER }),

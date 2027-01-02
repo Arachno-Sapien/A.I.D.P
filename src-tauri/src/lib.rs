@@ -141,7 +141,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
 
 pub fn run() -> tauri::Result<()> {
     let builder = specta_builder();
-    let app = tauri::Builder::default()
+    let app = close_guard::with_quit_menu(tauri::Builder::default())
         .plugin(tauri_plugin_dialog::init())
         // Driven only from Rust (commands/updates.rs); no updater permission is
         // granted, so the window cannot call the plugin's own commands.
@@ -167,15 +167,14 @@ pub fn run() -> tauri::Result<()> {
                 app_data_dir.join("attachments"),
             ));
             // Files no message refers to (taken out of a composer, left in one at
-            // quit, or from a chat deleted within the hour) go now: every file from
-            // before this start, since no composer holds one yet.
-            let started = std::time::Instant::now();
+            // quit, or from a chat deleted within the hour) go an hour after their
+            // last use: a composer in another window of the app may still hold one.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 let _ = attachments::remove_unused(
                     &handle.state::<connections::Services>(),
                     &handle.state::<attachments::AttachmentStore>(),
-                    started.elapsed(),
+                    attachments::UNUSED_GRACE,
                 );
             });
             let hub = mcp::hub::Hub::new(app_data_dir.join("mcp"))
@@ -240,6 +239,8 @@ pub fn run() -> tauri::Result<()> {
         if matches!(event, tauri::RunEvent::Exit) {
             tauri::async_runtime::block_on(handle.state::<mcp::hub::Hub>().stop_all());
             handle.state::<tools::servers::Servers>().stop_all();
+            #[cfg(not(windows))]
+            tools::command::end_running();
         }
     });
     Ok(())

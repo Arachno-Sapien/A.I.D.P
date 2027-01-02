@@ -8,7 +8,7 @@ use aidp_lib::local_apps::LocalApp;
 use aidp_lib::gateway::{
     ChatMessage, ConnectionKind, Effort, EffortSupport, ModelInfo, ProviderError, Role, Usage,
 };
-use aidp_lib::secrets::{MemoryStore, SecretStore};
+use aidp_lib::secrets::{MemoryStore, SecretError, SecretStore};
 use common::{capture, capture_pull, deltas, events, sse};
 use secrecy::ExposeSecret;
 use serde_json::json;
@@ -1917,4 +1917,90 @@ fn the_users_own_coding_agents_are_saved_in_order() {
     services.remove_custom_harness("Aider").unwrap();
     services.remove_custom_harness("never saved").unwrap();
     assert_eq!(names(), ["Goose"]);
+}
+
+/// As on a computer with a system proxy: one that refuses every connection.
+fn behind_a_dead_proxy(store: Arc<dyn SecretStore>) -> Services {
+    let dead = reqwest::Proxy::all("http://127.0.0.1:1").unwrap();
+    let http = reqwest::Client::builder().proxy(dead).build().unwrap();
+    Services::new(db::open_in_memory().unwrap(), store, http)
+}
+
+fn local(server: &MockServer, key: &str) -> NewConnection {
+    NewConnection {
+        kind: ConnectionKind::OpenaiCompat,
+        label: "Home".to_string(),
+        base_url: format!("{}/v1", server.uri()),
+        api_key: key.to_string(),
+    }
+}
+
+async fn local_server() -> MockServer {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": [{"id": "a"}], "models": [],
+        })))
+        .mount(&server)
+        .await;
+    server
+}
+
+#[tokio::test]
+async fn this_computer_is_not_asked_for_through_the_proxy() {
+    let server = local_server().await;
+    let services = behind_a_dead_proxy(Arc::new(MemoryStore::default()))
+        .with_ollama_url(server.uri());
+    let candidates = [LocalCandidate {
+        preset: "jan",
+        label: "Jan",
+        base_url: &format!("{}/v1", server.uri()),
+    }];
+    assert_eq!(services.detect_local_servers(&candidates).await.len(), 1);
+    let added = services.add_connection(local(&server, "")).await.unwrap();
+    services.test_connection(added.connection.id).await.unwrap();
+    services.local_models().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_server_without_a_key_can_choose_models() {
+    let server = local_server().await;
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let id = services.add_connection(local(&server, "")).await.unwrap().connection.id;
+    assert_eq!(services.available_models(id).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_short_key_is_kept_and_sent() {
+    let server = local_server().await;
+    let services = create_services(Arc::new(MemoryStore::default()));
+    let added = services.add_connection(local(&server, "lm-key")).await.unwrap();
+    assert_eq!(added.connection.key_hint, "\u{2022}\u{2022}");
+    services.test_connection(added.connection.id).await.unwrap();
+    let sent = server.received_requests().await.unwrap();
+    let last = sent.last().unwrap().headers.get("authorization").unwrap();
+    assert_eq!(last.to_str().unwrap(), "Bearer lm-key");
+}
+
+struct NoKeychain;
+
+impl SecretStore for NoKeychain {
+    fn set_entry(&self, _: &str, _: &secrecy::SecretString) -> Result<(), SecretError> {
+        Err(SecretError::Unavailable("no Secret Service".to_string()))
+    }
+    fn get_entry(&self, _: &str) -> Result<secrecy::SecretString, SecretError> {
+        Err(SecretError::Unavailable("no Secret Service".to_string()))
+    }
+    fn delete_entry(&self, _: &str) -> Result<(), SecretError> {
+        Err(SecretError::Unavailable("no Secret Service".to_string()))
+    }
+}
+
+#[tokio::test]
+async fn a_server_without_a_key_is_deleted_without_a_keychain() {
+    let server = local_server().await;
+    let services = create_services(Arc::new(NoKeychain));
+    let id = services.add_connection(local(&server, "")).await.unwrap().connection.id;
+    services.delete_connection(id).unwrap();
+    assert!(services.list_connections().unwrap().is_empty());
 }

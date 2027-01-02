@@ -39,3 +39,7 @@ Option 1.
 - An online server gets whatever the agent sends it. One that lies about its sign-in service could ask for a token of another service; the browser's address bar shows where the user is signing in.
 - Only tools: no messages the server sends by itself, no older "SSE" servers.
 - `getrandom` became a direct dependency (it was in the tree): the sign-in's secrets need a secure random source.
+
+## Consequences
+
+- 2027-01-02: a sign-in still waiting when its server is removed is not saved, a token renewal is not saved over a Sign out or a newer sign-in, Cancel ends every Test and sign-in of that server. Removing a program server no longer needs a keychain.

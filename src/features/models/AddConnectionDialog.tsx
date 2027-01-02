@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   commands,
   type AddedConnection,
   type ConnectionKind,
 } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
+import { useModalFocus } from "../workspace/useModalFocus";
 import { ChooseModels } from "./ChooseModels";
 import { CUSTOM_ID, PROVIDERS } from "./providers";
 
@@ -33,6 +34,15 @@ export function AddConnectionDialog({ onClose, initial }: AddConnectionDialogPro
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addedResult, setAddedResult] = useState<AddedConnection | null>(null);
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  // The first field, not Cancel: focusing the bottom of a tall form would scroll past its top.
+  const firstRef = useRef<HTMLElement | null>(null);
+  useModalFocus(panelRef, firstRef, onClose);
+  // The form's fields are gone by the second step, and focus with them.
+  useEffect(() => {
+    if (step === "models") firstRef.current?.focus();
+  }, [step]);
 
   const handleProviderChange = (newId: string) => {
     setProviderId(newId);
@@ -80,9 +90,9 @@ export function AddConnectionDialog({ onClose, initial }: AddConnectionDialogPro
     <div
       role="dialog"
       aria-label="Add a model"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex overflow-y-auto p-4 bg-black/60 backdrop-blur-xs"
     >
-      <div className="w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl p-6 shadow-2xl text-neutral-100 animate-in fade-in zoom-in-95 duration-100">
+      <div ref={panelRef} className="m-auto w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl p-6 shadow-2xl text-neutral-100 animate-in fade-in zoom-in-95 duration-100">
         {step === "form" ? (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
@@ -104,6 +114,9 @@ export function AddConnectionDialog({ onClose, initial }: AddConnectionDialogPro
                 Provider
               </label>
               <select
+                ref={(el) => {
+                  firstRef.current = el;
+                }}
                 id="provider-select"
                 aria-label="Provider"
                 value={providerId}
@@ -253,6 +266,7 @@ export function AddConnectionDialog({ onClose, initial }: AddConnectionDialogPro
               available={addedResult.available}
               onSave={onClose}
               onCancel={onClose}
+              firstRef={firstRef}
             />
           )
         )}

@@ -6,7 +6,7 @@ mod common;
 use aidp_lib::mcp::hub::Hub;
 use aidp_lib::mcp::oauth::{self, Credential};
 use aidp_lib::mcp::{check_command, McpError, ServerConfig, CALL_TIMEOUT};
-use aidp_lib::secrets::{MemoryStore, SecretStore};
+use aidp_lib::secrets::{MemoryStore, SecretError, SecretStore};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine as _;
 use common::TempDir;
@@ -506,5 +506,122 @@ async fn live_context7_answers() {
         .unwrap();
     println!("{}", res.text.chars().take(400).collect::<String>());
     assert!(!res.is_error);
+    hub.stop_all().await;
+}
+
+fn online(server: &MockServer) -> ServerConfig {
+    ServerConfig {
+        id: 7,
+        name: "web".to_string(),
+        command: format!("{}/mcp", server.uri()),
+        enabled: true,
+        auto_approve: false,
+        signed_in: None,
+    }
+}
+
+struct Slow(Fake);
+
+impl Respond for Slow {
+    fn respond(&self, request: &Request) -> ResponseTemplate {
+        self.0.respond(request).set_delay(Duration::from_millis(300))
+    }
+}
+
+#[tokio::test]
+async fn signing_out_drops_a_start_in_flight() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST")).respond_with(Slow(Fake::new(None))).mount(&server).await;
+    let dir = TempDir::new();
+    let http = aidp_lib::gateway::http::client().unwrap();
+    let hub = Hub::new(dir.path().to_path_buf()).with_online(http, Arc::new(MemoryStore::default()));
+    let (h, config) = (hub.clone(), online(&server));
+    let start = tokio::spawn(async move { h.start(&config, &CancellationToken::new()).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    hub.sign_out(7).await.unwrap();
+    assert_eq!(start.await.unwrap(), Err(McpError::Stopped));
+    assert!(!hub.is_running(7).await);
+}
+
+/// Answers a renewal, after forgetting the sign-in as Sign out would.
+struct SignOutThenRenew(Arc<MemoryStore>);
+
+impl Respond for SignOutThenRenew {
+    fn respond(&self, _: &Request) -> ResponseTemplate {
+        oauth::delete(self.0.as_ref(), 7).unwrap();
+        ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "tok-new", "token_type": "Bearer", "expires_in": 3600,
+        }))
+    }
+}
+
+#[tokio::test]
+async fn a_renewal_does_not_bring_back_a_deleted_sign_in() {
+    let server = MockServer::start().await;
+    let store = Arc::new(MemoryStore::default());
+    let ended = json!({
+        "access_token": "tok-old", "expires_at": 0,
+        "refresh": {
+            "token": "ref-0", "endpoint": format!("{}/token", server.uri()),
+            "app": { "id": "app-1", "secret": null, "basic": false },
+            "resource": format!("{}/mcp", server.uri()),
+        },
+    });
+    store.set_long("mcp-7", &ended.to_string().into()).unwrap();
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .respond_with(SignOutThenRenew(store.clone()))
+        .expect(1..)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .respond_with(Fake::new(None))
+        .mount(&server)
+        .await;
+    let dir = TempDir::new();
+    let http = aidp_lib::gateway::http::client().unwrap();
+    let hub = Hub::new(dir.path().to_path_buf()).with_online(http, store.clone());
+    hub.start(&online(&server), &CancellationToken::new()).await.unwrap();
+    assert!(oauth::load(store.as_ref(), 7).is_none(), "the sign-in came back");
+}
+
+struct NoKeychain;
+
+fn none<T>() -> Result<T, SecretError> {
+    Err(SecretError::Unavailable("no Secret Service".to_string()))
+}
+
+impl SecretStore for NoKeychain {
+    fn set_entry(&self, _: &str, _: &secrecy::SecretString) -> Result<(), SecretError> {
+        none()
+    }
+    fn get_entry(&self, _: &str) -> Result<secrecy::SecretString, SecretError> {
+        none()
+    }
+    fn delete_entry(&self, _: &str) -> Result<(), SecretError> {
+        none()
+    }
+}
+
+/// Linux with no Secret Service: a program has no sign-in, so the keychain is left alone.
+#[tokio::test]
+async fn removing_needs_the_keychain_for_online_servers_only() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST")).respond_with(Fake::new(None)).mount(&server).await;
+    let dir = TempDir::new();
+    let http = aidp_lib::gateway::http::client().unwrap();
+    let hub = Hub::new(dir.path().to_path_buf())
+        .with_online(http, Arc::new(NoKeychain));
+
+    let program = ServerConfig { id: 1, command: "node x.mjs".to_string(), ..online(&server) };
+    assert_eq!(hub.remove(&program).await, Ok(()));
+
+    let web = online(&server);
+    hub.start(&web, &CancellationToken::new()).await.unwrap();
+    assert!(hub.remove(&web).await.is_err());
+    // Left as it was: running, and free to start.
+    assert!(hub.is_running(7).await);
+    assert_eq!(hub.start(&web, &CancellationToken::new()).await, Ok(1));
     hub.stop_all().await;
 }

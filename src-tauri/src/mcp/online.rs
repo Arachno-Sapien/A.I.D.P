@@ -5,6 +5,7 @@
 
 use super::oauth::{self, Credential};
 use super::{McpError, CALL_TIMEOUT, MAX_LINE_BYTES};
+use crate::gateway::http::Clients;
 use crate::gateway::sse::SseLines;
 use crate::secrets::SecretStore;
 use futures_util::StreamExt;
@@ -31,7 +32,7 @@ pub fn unmask(err: McpError) -> McpError {
 pub struct Account {
     id: u32,
     url: Url,
-    http: reqwest::Client,
+    http: Clients,
     secrets: Arc<dyn SecretStore>,
     credential: AsyncMutex<Option<Credential>>,
     session: Mutex<Session>,
@@ -50,7 +51,7 @@ enum Failure {
 }
 
 impl Account {
-    pub fn new(id: u32, url: Url, http: reqwest::Client, secrets: Arc<dyn SecretStore>) -> Self {
+    pub fn new(id: u32, url: Url, http: Clients, secrets: Arc<dyn SecretStore>) -> Self {
         let credential = oauth::load(secrets.as_ref(), id);
         Self {
             id,
@@ -77,8 +78,13 @@ impl Account {
         if was_refused || current.needs_renewal() {
             match current.renewed(&self.http).await {
                 Ok(new) => {
+                    // Not over a sign-out or a newer sign-in made meanwhile.
+                    let kept = oauth::load(self.secrets.as_ref(), self.id)
+                        .is_some_and(|k| k.access_token == current.access_token);
                     // If it can't be saved, it still works until the app closes.
-                    let _ = oauth::save(self.secrets.as_ref(), self.id, &new);
+                    if kept {
+                        let _ = oauth::save(self.secrets.as_ref(), self.id, &new);
+                    }
                     *held = Some(new);
                 }
                 Err(_) if was_refused => return Err(Failure::SignIn),
@@ -94,6 +100,7 @@ impl Account {
             let token = self.token(refused.as_deref()).await?;
             let mut request = self
                 .http
+                .for_url(self.url.as_str())
                 .post(self.url.clone())
                 .header("accept", "application/json, text/event-stream")
                 .header("content-type", "application/json")

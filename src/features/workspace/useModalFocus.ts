@@ -25,22 +25,24 @@ export function useModalFocus(
         return;
       }
       if (e.key !== "Tab") return;
-      const buttons = Array.from(
-        panel.current?.querySelectorAll<HTMLButtonElement>("button:not([disabled])") ?? [],
+      const stops = Array.from(
+        panel.current?.querySelectorAll<HTMLElement>(
+          "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]",
+        ) ?? [],
       );
-      const firstButton = buttons[0];
-      const lastButton = buttons[buttons.length - 1];
-      if (!firstButton || !lastButton) return;
+      const firstStop = stops[0];
+      const lastStop = stops[stops.length - 1];
+      if (!firstStop || !lastStop) return;
       const active = document.activeElement;
       if (!panel.current?.contains(active)) {
         e.preventDefault();
-        (e.shiftKey ? lastButton : firstButton).focus();
-      } else if (e.shiftKey && active === firstButton) {
+        (e.shiftKey ? lastStop : firstStop).focus();
+      } else if (e.shiftKey && active === firstStop) {
         e.preventDefault();
-        lastButton.focus();
-      } else if (!e.shiftKey && active === lastButton) {
+        lastStop.focus();
+      } else if (!e.shiftKey && active === lastStop) {
         e.preventDefault();
-        firstButton.focus();
+        firstStop.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);

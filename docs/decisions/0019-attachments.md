@@ -48,6 +48,7 @@ Where to run the parser:
 
 ## Consequences
 
+- 2027-01-02: at start, only files unused for an hour are removed, not every unused one: another window of the app may still hold one.
 - Scanned PDFs are refused with "<name> has no text to read".
 - Pictures inside PDFs aren't seen.
 - Reading a PDF starts a short-lived process (about 0.7 s for a one-page PDF in a debug build).

@@ -3,11 +3,12 @@
 //! server they are for and to its sign-in service.
 
 use super::{is_safe_address, is_this_computer, PROTOCOL_VERSION};
+use crate::gateway::http::Clients;
 use crate::secrets::{SecretError, SecretStore};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64URL;
 use base64::Engine as _;
 use futures_util::StreamExt;
-use reqwest::{Client, RequestBuilder, Response, Url};
+use reqwest::{RequestBuilder, Response, Url};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -71,7 +72,7 @@ impl Credential {
         self.refresh.is_some() && self.expires_at.is_some_and(|t| now() + 60 >= t)
     }
 
-    pub(super) async fn renewed(&self, http: &Client) -> Result<Self, String> {
+    pub(super) async fn renewed(&self, http: &Clients) -> Result<Self, String> {
         let Some(old) = &self.refresh else {
             return Err("there is nothing to renew it with".to_string());
         };
@@ -116,7 +117,7 @@ fn keychain_error(err: SecretError) -> String {
 
 /// Signs the user in to `server`. `open` shows a page in their browser.
 pub async fn sign_in(
-    http: &Client,
+    http: &Clients,
     server: &Url,
     open: impl Fn(&Url) -> Result<(), String> + Send + Sync,
     cancel: &CancellationToken,
@@ -132,7 +133,7 @@ pub async fn sign_in(
 }
 
 async fn flow(
-    http: &Client,
+    http: &Clients,
     server: &Url,
     open: impl Fn(&Url) -> Result<(), String> + Send + Sync,
 ) -> Result<Credential, String> {
@@ -189,7 +190,7 @@ struct SignIn {
     register: Option<Url>,
 }
 
-async fn discover(http: &Client, server: &Url) -> Result<SignIn, String> {
+async fn discover(http: &Clients, server: &Url) -> Result<SignIn, String> {
     let (pointer, mut scope) = ask_without_signing_in(http, server).await?;
 
     let path = server.path().trim_end_matches('/');
@@ -280,7 +281,7 @@ fn allowed(url: &Url, server: &Url) -> bool {
 
 /// The server's refusal says where its sign-in is described, and maybe what to ask for.
 async fn ask_without_signing_in(
-    http: &Client,
+    http: &Clients,
     server: &Url,
 ) -> Result<(Option<Url>, Option<String>), String> {
     let hello = json!({
@@ -291,6 +292,7 @@ async fn ask_without_signing_in(
         },
     });
     let request = http
+        .for_url(server.as_str())
         .post(server.clone())
         .header("accept", "application/json, text/event-stream")
         .header("content-type", "application/json")
@@ -332,9 +334,9 @@ fn header_param(header: &str, name: &str) -> Option<String> {
     Some(value.to_string())
 }
 
-async fn first_json(http: &Client, server: &Url, places: &[Url]) -> Option<Value> {
+async fn first_json(http: &Clients, server: &Url, places: &[Url]) -> Option<Value> {
     for url in places.iter().filter(|u| allowed(u, server)) {
-        let request = http.get(url.clone()).header("accept", "application/json");
+        let request = http.for_url(url.as_str()).get(url.clone()).header("accept", "application/json");
         if let Ok(resp) = send(request).await
             && resp.status().is_success()
             && let Ok(body) = body(resp).await
@@ -348,7 +350,7 @@ async fn first_json(http: &Client, server: &Url, places: &[Url]) -> Option<Value
 }
 
 /// Introduces A.I.D.P to the service for this one sign-in.
-async fn register(http: &Client, wanted: &SignIn, back: &str) -> Result<App, String> {
+async fn register(http: &Clients, wanted: &SignIn, back: &str) -> Result<App, String> {
     let Some(url) = &wanted.register else {
         return Err(NO_REGISTRATION.to_string());
     };
@@ -364,6 +366,7 @@ async fn register(http: &Client, wanted: &SignIn, back: &str) -> Result<App, Str
         about["scope"] = json!(scope);
     }
     let request = http
+        .for_url(url.as_str())
         .post(url.clone())
         .header("content-type", "application/json")
         .body(about.to_string());
@@ -383,7 +386,7 @@ async fn register(http: &Client, wanted: &SignIn, back: &str) -> Result<App, Str
 }
 
 async fn token_request(
-    http: &Client,
+    http: &Clients,
     endpoint: &Url,
     app: &App,
     params: &[(&str, &str)],
@@ -394,6 +397,7 @@ async fn token_request(
     let mut form = at(endpoint, "/");
     form.query_pairs_mut().extend_pairs(params).append_pair("client_id", &app.id);
     let mut request = http
+        .for_url(endpoint.as_str())
         .post(endpoint.clone())
         .header("accept", "application/json")
         .header("content-type", "application/x-www-form-urlencoded");
@@ -549,19 +553,52 @@ fn show(url: &str) -> bool {
 #[cfg(not(windows))]
 fn show(url: &str) -> bool {
     let program = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    std::process::Command::new(program)
+    let spawned = std::process::Command::new(program)
         .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
-        .status()
-        .is_ok_and(|s| s.success())
+        .spawn();
+    spawned.is_ok_and(opened)
+}
+
+/// Whether the opener worked. On some Linux desktops `xdg-open` runs until the browser
+/// closes, so one still running after 2 seconds counts as opened.
+#[cfg(not(windows))]
+fn opened(mut child: std::process::Child) -> bool {
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if start.elapsed() < Duration::from_secs(2) => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Ok(None) => break,
+            Err(_) => return false,
+        }
+    }
+    // Reaped when it ends.
+    std::thread::spawn(move || child.wait());
+    true
 }
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn an_opener_that_stays_running_is_not_waited_for() {
+        let run = |script: &str| {
+            std::process::Command::new("sh").args(["-c", script]).spawn().unwrap()
+        };
+        let start = std::time::Instant::now();
+        assert!(opened(run("sleep 30")));
+        assert!(start.elapsed() < Duration::from_secs(10));
+        assert!(opened(run("exit 0")));
+        assert!(!opened(run("exit 3")));
+    }
 
     #[test]
     fn header_params() {

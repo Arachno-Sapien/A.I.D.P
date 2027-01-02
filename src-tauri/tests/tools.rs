@@ -2,6 +2,7 @@ mod common;
 
 use aidp_lib::tools::command::{run_command, tail, CommandEnd};
 use aidp_lib::tools::run::{
+    self,
     apply_create, apply_edit, list_files, parse, prepare_create, prepare_edit, read_file, search,
     ToolInput,
 };
@@ -142,7 +143,23 @@ fn command_with_hidden_characters_is_refused() {
     // Tabs and line breaks are visible in the card and stay allowed, and so is
     // ordinary non-ASCII text (on Windows, what its code page holds; see
     // command_with_ascii_lookalikes_is_refused).
-    assert!(parse("run_command", &json!({ "command": "echo a\tb\r\necho c" })).is_ok());
+    // But cmd.exe runs only the first line of a command and reports success.
+    assert!(parse("run_command", &json!({ "command": "echo a\tb" })).is_ok());
+    for command in ["echo a\r\necho c", "echo a\necho c"] {
+        for tool in ["run_command", "start_server"] {
+            let got = parse(tool, &json!({ "command": command }));
+            if cfg!(windows) {
+                let err = got.unwrap_err();
+                assert!(err.contains("one line") && err.contains("&&"), "{err}");
+            } else {
+                assert!(got.is_ok(), "{got:?}");
+            }
+        }
+    }
+    // A break around the command is dropped, so its first line isn't an empty one.
+    let got = parse("run_command", &json!({ "command": "\necho c\n" })).unwrap();
+    let kept = if cfg!(windows) { "echo c" } else { "\necho c\n" };
+    assert_eq!(got, ToolInput::RunCommand { command: kept.to_string() });
     assert!(parse("run_command", &json!({ "command": "echo héllo > ñ.txt" })).is_ok());
 }
 
@@ -833,4 +850,37 @@ fn tail_cuts_on_char_boundaries() {
     let text = "hello 😊 world 🚀";
     let cut = tail(text, 5);
     assert_eq!(cut, "[earlier output cut]\nrld 🚀");
+}
+
+#[test]
+fn a_changed_file_is_named_as_the_file_tree_names_it() {
+    let temp = TempDir::new();
+    let root = fs::canonicalize(temp.path()).unwrap();
+    fs::create_dir(root.join("src")).unwrap();
+    fs::write(root.join("src/a.ts"), "one\n").unwrap();
+    let spellings: &[&str] =
+        if cfg!(windows) { &["./src/a.ts", "src\\a.ts", "src//a.ts"] } else { &["./src/a.ts", "src//a.ts"] };
+    for spelled in spellings {
+        assert_eq!(run::prepare_edit(&root, spelled, "one", "two").unwrap().path, "src/a.ts");
+    }
+    assert_eq!(run::prepare_create(&root, "./src//b.ts", "").unwrap().path, "src/b.ts");
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn commands_do_not_run_in_a_network_folder() {
+    let root = std::path::Path::new(r"\\?\UNC\localhost\aidp-no-such-share");
+    let cancel = tokio_util::sync::CancellationToken::new();
+    let ran = aidp_lib::tools::command::run_command(
+        root,
+        "echo x",
+        std::time::Duration::from_secs(5),
+        &cancel,
+        1000,
+    )
+    .await;
+    let started = aidp_lib::tools::servers::Servers::default().start(root, "echo x").await;
+    for message in [format!("{ran:?}"), format!("{started:?}")] {
+        assert!(message.contains("network folder"), "{message}");
+    }
 }

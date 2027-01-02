@@ -15,6 +15,7 @@ import { START_CHECK_DELAY_MS, useUpdatesStore } from "./features/settings/updat
 import { UnsavedChangesDialog } from "./features/workspace/UnsavedChangesDialog";
 import { WorkspaceScreen } from "./features/workspace/WorkspaceScreen";
 import { useWorkspaceStore } from "./features/workspace/store";
+import { blockReload } from "./lib/blockReload";
 import appIcon from "../src-tauri/icons/128x128.png";
 import "./App.css";
 
@@ -46,6 +47,7 @@ function App() {
     useWorkspaceStore.getState();
 
   useEffect(() => watchZoom(), []);
+  useEffect(() => blockReload(), []);
 
   useEffect(() => {
     void useModelsStore.getState().refreshOllama();
@@ -179,11 +181,12 @@ function App() {
           onCancel={() => setQuitPrompt(false)}
           onDiscard={() => void commands.quitApp()}
           onSaveAll={async () => {
-            // Quit only if every file was written; otherwise the conflict stays on screen.
+            // Quit only if every file was written; otherwise show why.
             if (await saveAll()) {
               await commands.quitApp();
             } else {
               setQuitPrompt(false);
+              handleSelectScreen("workspace");
             }
           }}
         />

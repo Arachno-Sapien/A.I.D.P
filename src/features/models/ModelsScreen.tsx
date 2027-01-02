@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { commands, type Harness, type LocalServer, type ModelInfo } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { AddConnectionDialog } from "./AddConnectionDialog";
-import { ChooseModels } from "./ChooseModels";
+import { useModalFocus } from "../workspace/useModalFocus";
+import { ChooseModels, type ChooseModelsProps } from "./ChooseModels";
 import { EffortSelect } from "./EffortSelect";
 import { LocalPanel } from "./LocalPanel";
 import { OpenIn } from "./OpenIn";
@@ -365,10 +366,15 @@ export function ModelsScreen({
                 {/* Inline Delete Confirmation */}
                 {deletingId === c.id && (
                   <div className="bg-neutral-950 border border-red-900/60 rounded-lg p-3 flex items-center justify-between">
-                    <span className="text-xs text-neutral-200">
-                      Delete this connection and its key?
-                    </span>
-                    <div className="flex gap-2">
+                    <div className="text-xs text-neutral-200 mr-3">
+                      <span>Delete this connection and its key?</span>
+                      {c.keyHint && (
+                        <p className="text-neutral-400 mt-1">
+                          A coding agent already open on it can still use the key until you close its tab.
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => setDeletingId(null)}
@@ -503,22 +509,36 @@ export function ModelsScreen({
 
       {/* Choose Models Modal */}
       {chooseModelsTarget && (
-        <div
-          role="dialog"
-          aria-label="Choose models"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
-        >
-          <div className="app-raised w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl p-6 shadow-2xl text-neutral-100">
-            <ChooseModels
-              connectionId={chooseModelsTarget.connectionId}
-              available={chooseModelsTarget.available}
-              initialSelected={chooseModelsTarget.initialSelected}
-              onSave={() => setChooseModelsTarget(null)}
-              onCancel={() => setChooseModelsTarget(null)}
-            />
-          </div>
-        </div>
+        <ChooseModelsDialog
+          connectionId={chooseModelsTarget.connectionId}
+          available={chooseModelsTarget.available}
+          initialSelected={chooseModelsTarget.initialSelected}
+          onSave={() => setChooseModelsTarget(null)}
+          onCancel={() => setChooseModelsTarget(null)}
+        />
       )}
+    </div>
+  );
+}
+
+/** Its own component so the focus handling starts and ends with the dialog. */
+function ChooseModelsDialog(props: ChooseModelsProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const firstRef = useRef<HTMLElement | null>(null);
+  useModalFocus(panelRef, firstRef, props.onCancel);
+
+  return (
+    <div
+      role="dialog"
+      aria-label="Choose models"
+      className="fixed inset-0 z-50 flex overflow-y-auto p-4 bg-black/60 backdrop-blur-xs"
+    >
+      <div
+        ref={panelRef}
+        className="app-raised m-auto w-full max-w-lg bg-neutral-900 border border-neutral-800 rounded-xl p-6 shadow-2xl text-neutral-100"
+      >
+        <ChooseModels {...props} firstRef={firstRef} />
+      </div>
     </div>
   );
 }

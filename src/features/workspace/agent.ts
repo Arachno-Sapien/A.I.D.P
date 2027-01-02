@@ -2,6 +2,8 @@ import type { ChatHooks, ToolStep } from "../chat/store";
 import { noteInstructionsWrite, useWorkspaceStore } from "./store";
 
 export const agentHooks: ChatHooks = {
+  reviewAtEndOn: () => useWorkspaceStore.getState().reviewAtEnd,
+
   onToolCall: (step: ToolStep) => {
     if (!step.needsAnswer) return;
 

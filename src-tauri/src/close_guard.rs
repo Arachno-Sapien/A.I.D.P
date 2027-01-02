@@ -59,6 +59,47 @@ pub fn quit_app(app: tauri::AppHandle, state: tauri::State<'_, CloseGuard>) {
     app.exit(0);
 }
 
+/// macOS: Tauri's default menu, whose Quit (Cmd+Q) ends the app without asking anyone,
+/// so the unsaved-files question never came. Ours closes the window, as its button does.
+#[cfg(target_os = "macos")]
+pub fn with_quit_menu(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    use tauri::Manager;
+    builder.menu(quit_menu).on_menu_event(|app, event| {
+        if event.id() != "quit" {
+            return;
+        }
+        match app.get_webview_window("main") {
+            Some(window) => {
+                // The question must be where the user can see it.
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+                let _ = window.close();
+            }
+            None => app.exit(0),
+        }
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn with_quit_menu(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder
+}
+
+#[cfg(target_os = "macos")]
+fn quit_menu(app: &tauri::AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    use tauri::menu::{Menu, MenuItem};
+    let menu = Menu::default(app)?;
+    // The first submenu is the app's own, and Quit is its last item.
+    if let Some(own) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+        if let Some(last) = own.items()?.len().checked_sub(1) {
+            own.remove_at(last)?;
+        }
+        let text = format!("Quit {}", app.package_info().name);
+        own.append(&MenuItem::with_id(app, "quit", text, true, Some("Cmd+Q"))?)?;
+    }
+    Ok(menu)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

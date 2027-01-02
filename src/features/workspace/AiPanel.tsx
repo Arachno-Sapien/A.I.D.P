@@ -64,7 +64,19 @@ export function AiPanel({ onApply }: AiPanelProps) {
     conversationId,
     remove,
     startNew,
-  } = useWorkspaceChatStore();
+  } = useWorkspaceChatStore(
+    // Not the whole store: the composer's text is in it, and every key would redraw the chat.
+    useShallow((s) => ({
+      messages: s.messages,
+      streaming: s.streaming,
+      send: s.send,
+      stop: s.stop,
+      answer: s.answer,
+      conversationId: s.conversationId,
+      remove: s.remove,
+      startNew: s.startNew,
+    })),
+  );
   const { chatModels, selected } = useModelsStore(
     useShallow((s) => ({ chatModels: s.chatModels, selected: s.selected })),
   );

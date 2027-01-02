@@ -700,3 +700,56 @@ describe("ModelsScreen: a cloud model in a coding agent", () => {
     expect(button("gpt")).toBeNull();
   });
 });
+
+describe("ModelsScreen dialogs and delete question", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useModelsStore.setState({
+      loadError: null,
+      foundServers: [],
+      stoppedApps: [],
+      chatModels: [],
+      selected: null,
+      loaded: true,
+      refreshOllama: vi.fn().mockResolvedValue(undefined),
+    });
+    vi.mocked(commands.detectLocalServers).mockResolvedValue({ status: "ok", data: [] });
+    vi.mocked(commands.stoppedLocalApps).mockResolvedValue({ status: "ok", data: [] });
+  });
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("Choose models scrolls, takes focus and closes on Escape", async () => {
+    useModelsStore.setState({ connections: [conn(1, "One")] });
+    vi.mocked(commands.availableModels).mockResolvedValue({
+      status: "ok",
+      data: [{ id: "m1", displayName: "Model One", contextWindow: null, supportsTools: null, effortSupport: null }],
+    });
+    render(<ModelsScreen />);
+    const opener = screen.getByRole("button", { name: "Choose models" });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = await screen.findByRole("dialog", { name: "Choose models" });
+    expect(dialog.classList.contains("overflow-y-auto")).toBe(true);
+    expect(dialog.firstElementChild?.classList.contains("m-auto")).toBe(true);
+    expect(document.activeElement).toBe(screen.getByPlaceholderText("Filter models..."));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("warns that an open coding agent keeps the key, only when there is one", () => {
+    const note = "A coding agent already open on it can still use the key until you close its tab.";
+    useModelsStore.setState({ connections: [conn(1, "Keyed"), { ...conn(2, "Keyless"), keyHint: "" }] });
+    render(<ModelsScreen />);
+    const [keyed, keyless] = screen.getAllByRole("button", { name: "Delete" });
+
+    fireEvent.click(keyed);
+    expect(screen.getByText(note, { exact: false })).toBeDefined();
+    fireEvent.click(keyless);
+    expect(screen.queryByText(note, { exact: false })).toBeNull();
+  });
+});

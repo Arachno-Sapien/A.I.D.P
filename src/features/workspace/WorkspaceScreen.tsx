@@ -139,7 +139,12 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
   }, [serversVersion]);
   // A coding agent chosen on the Models screen starts once a folder is open.
   const pendingHarness = useWorkspaceStore((s) => s.pendingHarness);
-  const hasHarness = useWorkspaceStore((s) => s.harnesses.length > 0);
+  // Once opened, the panel stays mounted, hidden, until the folder closes or
+  // changes: unmounting would end the shell and what runs in it.
+  const [terminalFolder, setTerminalFolder] = useState<string | null>(null);
+  const folder = info?.path ?? null;
+  const mountedFor = terminalOpen || terminalFolder === folder ? folder : null;
+  if (mountedFor !== terminalFolder) setTerminalFolder(mountedFor);
   const [terminalHeight, setTerminalHeight] = useState<number>(240);
   const [filesOpen, setFilesOpen] = useState(true);
   const [aiOpen, setAiOpen] = useState(true);
@@ -427,8 +432,7 @@ export function WorkspaceScreen({ active = true }: WorkspaceScreenProps) {
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
             {proposal || reviewDiff ? <DiffView /> : <EditorPane />}
           </div>
-          {/* Only hidden while a coding agent runs in it: unmounting would end it. */}
-          {(terminalOpen || hasHarness) && (
+          {mountedFor !== null && (
             <div hidden={!terminalOpen} className="shrink-0">
               <Suspense fallback={<div className="h-60 bg-neutral-950" />}>
                 <LazyTerminalPanel

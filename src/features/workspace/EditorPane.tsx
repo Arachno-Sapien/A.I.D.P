@@ -30,6 +30,9 @@ export function EditorPane() {
 
   const activeTab = tabs.find((t) => t.path === active);
 
+  // The question is about the tab that was on screen when it was asked.
+  useEffect(() => setConfirmDiscard(null), [active]);
+
   // One EditorView shows the active tab's buffer. Edits flow back into the
   // buffer through the state's listener; `revision` brings in a buffer the
   // store replaced (reload, Accept).
@@ -146,7 +149,9 @@ export function EditorPane() {
       {/* Discard Confirmation Banner */}
       {confirmDiscard && (
         <div className="bg-neutral-900 border-b border-neutral-800 px-4 py-2 flex items-center justify-between text-xs">
-          <span className="text-neutral-300">Discard unsaved changes?</span>
+          <span className="text-neutral-300">
+            {`Discard unsaved changes to ${tabs.find((t) => t.path === confirmDiscard)?.name}?`}
+          </span>
           <div className="flex items-center gap-2">
             <button
               type="button"

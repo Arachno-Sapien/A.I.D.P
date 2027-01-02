@@ -32,3 +32,7 @@ Cloud (`https`) connections and Anthropic connections still require a key, uncha
 ## Why
 
 No key is stored anywhere, so nothing about how keys are kept or sent changes. AGENTS.md section 6 still holds for every key that exists: keychain only, one way in, never logged, HTTPS for cloud, clean delete. Option 1 would put a fake secret in the keychain and send it over the network for no benefit.
+
+## Consequences
+
+- 2027-01-02: a key under 12 characters now has the hint `••`, not an empty one, so it is no longer taken for "no key" and not sent. Removing a server with no key works without a keychain. Requests to local addresses skip the system proxy.

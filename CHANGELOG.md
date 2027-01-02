@@ -9,6 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Hyper Mode asks before more commands that destroy things:** `git checkout`, `git stash drop`, `git branch -D`, `diskutil`, downloads piped into zsh or Python, and uninstalls.
+- **Commands on Windows:** one with several lines, or in a network folder, is now refused. Before, only the first line ran, or it ran in the Windows folder.
+
+### Fixed
+- **No more accidental reload:** F5, Ctrl+R and the right-click **Refresh** reloaded the app and lost unsaved files.
+- **Review at end:** **Undo** no longer overwrites edits you made between the agent's writes, and a file is listed once however the model spells its path. **Retry with** now needs Review at end still on.
+- **Nothing lost on the way:** a half-written chat message stays when you switch screens, hiding the terminal no longer ends what runs in it, and a file waiting to be sent survives opening the app a second time.
+- **Saving:** "changed on disk" now also shows when that file's tab isn't in front, and the discard question names the file.
+- **Quitting:** on macOS, Cmd+Q now asks about unsaved files. On macOS and Linux, quitting ends running commands. Tool servers still starting are ended too.
+- **Terminal (macOS and Linux):** closing it no longer runs a half-typed command, and a program that stops reading input no longer freezes the other terminals.
+- **Coding agents (Windows):** closing a tab right after opening it no longer leaves programs running.
+- **Add a model** and **Choose models** work at big zooms and with the keyboard.
+- **Outside tools:** a server that stopped during a task can be started again in it, turning one off no longer ends the task, programs can be removed without a system keychain, and a sign-in is no longer saved back after **Remove** or **Sign out**.
+- **Local servers:** **Choose models** works without a key, requests no longer go through a system proxy, and a key under 12 characters is now sent (if you saved one before, use **Add a key** once).
+- **Tool calls:** several at once from a provider that doesn't number them are no longer merged into one.
+
 ## [0.1.0-rc.22] - 2026-12-27
 
 ### Added

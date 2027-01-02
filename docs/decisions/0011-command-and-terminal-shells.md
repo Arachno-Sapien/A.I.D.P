@@ -36,3 +36,7 @@ On Windows, developers commonly use both `cmd.exe` and PowerShell (`powershell.e
 We adopt default D3:
 - **Model commands (`run_command`):** Execute via `cmd.exe /D /S /C "<command>"` on Windows and `sh -c "<command>"` on Unix. The tool specification explicitly instructs the model on which shell is being used (`cmd.exe on Windows, sh on Unix`). Standard input is disabled (`Stdio::null()`), and commands execute in the workspace root directory with a 120-second timeout.
 - **Terminal panel:** Spawns `powershell.exe -NoLogo` on Windows and `$SHELL` (falling back to `/bin/sh`) on Unix, with `TERM=xterm-256color`. The session runs in the workspace root directory and terminates cleanly when the folder is closed or changed.
+
+## Consequences
+
+- 2027-01-02: hiding the terminal panel no longer ends the session; closing or changing the folder still does. On Windows, a model command of several lines, or one in a network folder, is refused (`cmd.exe` would run only the first line, or run it in `C:\Windows`).

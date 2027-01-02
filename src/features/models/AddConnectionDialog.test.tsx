@@ -319,3 +319,43 @@ describe("AddConnectionDialog", () => {
     expect(screen.queryByText("Model 1 ")).toBeNull();
   });
 });
+
+describe("AddConnectionDialog keyboard and small windows", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("scrolls when it is taller than the window", () => {
+    render(<AddConnectionDialog onClose={vi.fn()} />);
+    const layer = screen.getByRole("dialog");
+    expect(layer.classList.contains("overflow-y-auto")).toBe(true);
+    expect(layer.classList.contains("items-center")).toBe(false);
+    expect(layer.firstElementChild?.classList.contains("m-auto")).toBe(true);
+  });
+
+  it("takes focus, keeps Tab inside, and closes on Escape, also while testing", () => {
+    vi.mocked(commands.addConnection).mockReturnValue(new Promise(() => {}));
+    const onClose = vi.fn();
+    render(<AddConnectionDialog onClose={onClose} />);
+    expect(document.activeElement).toBe(screen.getByLabelText("Provider"));
+
+    // Tab from the last stop goes to the first; a field in between is left to the browser.
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    fireEvent.change(screen.getByLabelText("API key"), { target: { value: "sk-x" } });
+    const submit = screen.getByRole("button", { name: "Test and add" });
+    submit.focus();
+    fireEvent.keyDown(window, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "✕" }));
+    expect(fireEvent.keyDown(window, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(submit);
+    cancel.focus();
+    expect(fireEvent.keyDown(window, { key: "Tab" })).toBe(true);
+
+    fireEvent.click(submit);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

@@ -325,3 +325,39 @@ describe("App", () => {
     }
   });
 });
+
+describe("App guards", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useModelsStore.setState({ connections: [], chatModels: [], selected: null, loaded: true, loadError: null });
+  });
+  afterEach(() => {
+    cleanup();
+    useWorkspaceStore.setState({ tabs: [], conflict: null, error: null });
+  });
+
+  it("F5 can't reload the page", () => {
+    render(<App />);
+    expect(fireEvent.keyDown(window, { key: "F5" })).toBe(false);
+  });
+
+  it("Save all from the quit question shows the Workspace screen when it fails", async () => {
+    let ask = (_: boolean) => {};
+    vi.mocked(commands.watchClose).mockImplementation((channel: any) => {
+      ask = (v) => channel.onmessage(v);
+      return Promise.resolve() as never;
+    });
+    const saveAll = useWorkspaceStore.getState().saveAll;
+    useWorkspaceStore.setState({ saveAll: async () => false });
+    render(<App />);
+    act(() => ask(true));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /save all/i }));
+    });
+    expect(
+      screen.getByRole("button", { name: "Workspace" }).getAttribute("aria-current"),
+    ).toBe("page");
+    expect(commands.quitApp).not.toHaveBeenCalled();
+    useWorkspaceStore.setState({ saveAll });
+  });
+});

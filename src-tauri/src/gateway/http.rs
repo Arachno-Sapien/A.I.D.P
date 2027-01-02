@@ -1,4 +1,5 @@
 use crate::gateway::sse::{JsonLines, SseLines};
+use crate::gateway::url::{check_base_url, Transport};
 use crate::gateway::ProviderError;
 use futures_util::StreamExt;
 use std::time::Duration;
@@ -37,10 +38,38 @@ pub(crate) fn parse_error_detail(body: &str) -> String {
     }
 }
 
+/// The client, and its twin without a proxy for this computer and the local network:
+/// a system proxy can't reach those, or would be handed the prompts on the way.
+#[derive(Clone)]
+pub struct Clients {
+    proxied: reqwest::Client,
+    direct: reqwest::Client,
+}
+
+impl Clients {
+    pub fn new(proxied: reqwest::Client) -> Self {
+        // It fails only where `client` would have failed already.
+        let direct = builder().no_proxy().build().unwrap_or_else(|_| proxied.clone());
+        Self { proxied, direct }
+    }
+
+    /// The client for a request to `url`.
+    pub fn for_url(&self, url: &str) -> reqwest::Client {
+        match check_base_url(url) {
+            Some(Transport::LocalHttp) => self.direct.clone(),
+            _ => self.proxied.clone(),
+        }
+    }
+}
+
 /// The one HTTP client every provider and Ollama call uses. It follows a redirect only
 /// within the same origin (scheme, host and port): keys ride in headers such as
 /// `x-api-key`, which reqwest would otherwise send on to any host, or over plain http.
 pub fn client() -> reqwest::Result<reqwest::Client> {
+    builder().build()
+}
+
+fn builder() -> reqwest::ClientBuilder {
     let same_origin = reqwest::redirect::Policy::custom(|attempt| {
         let first = attempt.previous().first().map(|u| u.origin());
         if attempt.previous().len() >= 5 || first != Some(attempt.url().origin()) {
@@ -52,7 +81,6 @@ pub fn client() -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .redirect(same_origin)
-        .build()
 }
 
 pub fn map_http_error(status: u16, retry_after: Option<&str>, body: &str) -> ProviderError {

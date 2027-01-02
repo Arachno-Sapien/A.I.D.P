@@ -55,8 +55,8 @@ pub async fn delete_mcp_server(
     hub: State<'_, Hub>,
     id: u32,
 ) -> Result<(), AppError> {
-    hub.stop(id).await;
-    hub.sign_out(id).await.map_err(invalid)?;
+    let config = find(&services, id)?;
+    hub.remove(&config).await.map_err(invalid)?;
     services.delete_mcp_server(id)
 }
 

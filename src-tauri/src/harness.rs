@@ -107,6 +107,7 @@ pub fn command(ollama: &Path, harness: Harness, model: &str) -> CommandBuilder {
     } else {
         cmd.env("TERM", "xterm-256color");
     }
+    bypass_proxy(&mut cmd);
     cmd
 }
 
@@ -191,6 +192,7 @@ pub fn custom_command(command: &str, model: &str) -> CommandBuilder {
     ] {
         cmd.env(name, value);
     }
+    bypass_proxy(&mut cmd);
     cmd
 }
 
@@ -340,7 +342,7 @@ pub fn cloud_command(agent: Agent, cloud: &Cloud) -> CommandBuilder {
     cmd
 }
 
-/// A proxy set in the user's environment must not be asked for the relay.
+/// A proxy set in the user's environment must not be asked for the relay or Ollama.
 fn bypass_proxy(cmd: &mut CommandBuilder) {
     let mut hosts: Vec<String> = Vec::new();
     for name in ["NO_PROXY", "no_proxy"] {

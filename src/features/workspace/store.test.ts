@@ -1015,3 +1015,52 @@ describe("harness tabs", () => {
     expect(useWorkspaceStore.getState().harnessTab).toBeNull();
   });
 });
+
+describe("a conflict is said where it can be seen", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    buffers.clear();
+    useWorkspaceStore.setState({
+      info: { name: "p", path: "/p", isGit: true },
+      tabs: [],
+      active: null,
+      conflict: null,
+      error: null,
+      proposal: null,
+      dirtyPrompt: null,
+    });
+  });
+
+  const dirty = (path: string) => {
+    buffers.set(path, createState("x", path));
+    useWorkspaceStore.setState((s) => ({ tabs: [...s.tabs, tab(path, true)] }));
+  };
+  const refused = (kind: "changedOnDisk" | "notFound") =>
+    ({ status: "error", error: { kind } }) as never;
+  const ok = { status: "ok", data: "v2" } as const;
+
+  it("Save all names the file, and a later good save doesn't wipe it", async () => {
+    dirty("src/a.ts");
+    dirty("b.ts");
+    vi.mocked(commands.writeFile).mockResolvedValueOnce(refused("changedOnDisk")).mockResolvedValueOnce(ok);
+    await useWorkspaceStore.getState().saveAll();
+    expect(useWorkspaceStore.getState().error).toBe("a.ts changed on disk.");
+
+    // Solved: Overwrite.
+    vi.mocked(commands.writeFile).mockResolvedValueOnce(ok);
+    await useWorkspaceStore.getState().save("src/a.ts", { overwrite: true });
+    expect(useWorkspaceStore.getState().error).toBeNull();
+    expect(useWorkspaceStore.getState().conflict).toBeNull();
+  });
+
+  it("Accept names a deleted file, and closing its tab clears it", async () => {
+    dirty("a.ts");
+    useWorkspaceStore.setState({ proposal: { path: "a.ts", original: "x", proposed: "y" } });
+    vi.mocked(commands.writeFile).mockResolvedValueOnce(refused("notFound"));
+    await useWorkspaceStore.getState().acceptProposal();
+    expect(useWorkspaceStore.getState().error).toBe("a.ts was deleted or moved.");
+
+    useWorkspaceStore.getState().closeTab("a.ts");
+    expect(useWorkspaceStore.getState().error).toBeNull();
+  });
+});

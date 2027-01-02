@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Paperclip } from "lucide-react";
 import { useModelsStore } from "../models/store";
 import { AttachmentChip } from "./AttachmentChip";
@@ -22,11 +21,11 @@ export function Composer({
   disabled,
   placeholder = "Type a message… (Shift+Enter for newline)",
 }: ComposerProps) {
-  const [input, setInput] = useState("");
+  const input = store((s) => s.draft);
   const pending = store((s) => s.pending);
   const notice = store((s) => s.attachNotice);
   const saveError = store((s) => s.saveError);
-  const { pickAttachments, pasteFiles, removeAttachment } = store.getState();
+  const { setDraft, pickAttachments, pasteFiles, removeAttachment } = store.getState();
 
   // A model known not to see can't take an image: say so before Send, not after.
   const cannotSee = useModelsStore((s) => {
@@ -48,7 +47,7 @@ export function Composer({
   const handleSend = () => {
     if (!canSend || streaming) return;
     const text = input;
-    setInput("");
+    setDraft("");
     onSend(text);
   };
 
@@ -109,7 +108,7 @@ export function Composer({
             <textarea
               aria-label="Message"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => setDraft(e.target.value)}
               onKeyDown={handleKeyDown}
               onPaste={handlePaste}
               disabled={disabled}

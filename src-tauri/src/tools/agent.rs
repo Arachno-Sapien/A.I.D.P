@@ -11,7 +11,7 @@ use crate::connections::{AppError, Services};
 use crate::db::commands::ANY_FOLDER;
 use crate::gateway::{
     ChatEvent, ChatMessage, ChatRequest, ImageInput, ModelProvider, ProviderError, Role,
-    ToolOutput, ToolRound, Usage,
+    ToolOutput, ToolRound, ToolSpec, Usage,
 };
 use crate::mcp::hub::Hub;
 use crate::mcp::{split_name, McpError, ServerConfig, CALL_TIMEOUT};
@@ -255,6 +255,14 @@ pub async fn run(args: AgentRun<'_>) -> Result<Usage, ProviderError> {
     run_with_images(args, Vec::new()).await
 }
 
+/// Puts `server`'s tools in `list`, in place of any it had there, so none is there twice.
+fn offer(list: &mut Vec<ToolSpec>, server: &str, specs: Vec<ToolSpec>) {
+    let its = |s: &ToolSpec| split_name(&s.name).is_some_and(|(own, _)| own == server);
+    let at = list.iter().position(its).unwrap_or(list.len());
+    list.retain(|s| !its(s));
+    list.splice(at..at, specs);
+}
+
 /// `run`, with `images[i]` attached to `args.messages[i]` (decision 0019).
 pub async fn run_with_images(
     mut args: AgentRun<'_>,
@@ -379,7 +387,7 @@ pub async fn run_with_images(
 
         let mut results: Vec<ToolOutput> = Vec::new();
         let mut round_images: Vec<ImageInput> = Vec::new();
-        let tools_before = specs_list.len();
+        let tools_before = specs_list.clone();
         for call in reply.tool_calls {
             let id = args.approvals.next_id();
             if let Some(mcp) = &args.mcp
@@ -489,7 +497,8 @@ pub async fn run_with_images(
                     continue;
                 };
                 let action = ToolAction::McpStart { server: cfg.name.clone() };
-                if started.contains(&cfg.id) {
+                // It may have died, or been signed in to or turned off, since it started.
+                if started.contains(&cfg.id) && mcp.hub.is_running(cfg.id).await {
                     let run = run::ToolRun {
                         for_model: "It is started already: call its tools.".to_string(),
                         is_error: false,
@@ -510,7 +519,7 @@ pub async fn run_with_images(
                             "Started. Its tools, which you can call from your next step: {}",
                             names.join(", ")
                         );
-                        specs_list.extend(specs);
+                        offer(&mut specs_list, &cfg.name, specs);
                         started.push(cfg.id);
                         run::ToolRun {
                             for_model,
@@ -518,9 +527,12 @@ pub async fn run_with_images(
                             outcome: ToolOutcome::Ok { summary: format!("{n} tools") },
                         }
                     }
-                    Err(McpError::Stopped) => {
+                    Err(McpError::Stopped) if args.cancel.is_cancelled() => {
                         let _ = args.out.send(ChatEvent::ToolResult { id, outcome: ToolOutcome::Stopped });
                         return Err(ProviderError::Cancelled);
+                    }
+                    Err(McpError::Stopped) => {
+                        error_run(format!("{} was stopped in Settings, so it isn't started.", cfg.name))
                     }
                     Err(e) => error_run(head(&e.to_string(), crate::tools::OUTPUT_LIMIT.min(args.text_limit))),
                 };
@@ -945,7 +957,8 @@ pub async fn run_with_images(
                                             summary: format!("Added: {n} tools"),
                                         },
                                     };
-                                    specs_list.extend(specs);
+                                    offer(&mut specs_list, &config.name, specs);
+                                    started.push(config.id);
                                     mcp.servers.push(config);
                                     finish(&args.out, &mut results, id, call.id, run)?;
                                 }
@@ -959,6 +972,12 @@ pub async fn run_with_images(
                                         },
                                     };
                                     finish(&args.out, &mut results, id, call.id, run)?;
+                                }
+                                // The user turned it off, so it stays in the settings.
+                                Err(McpError::Stopped) if !args.cancel.is_cancelled() => {
+                                    let message = "It was added, but stopped in Settings before it started.".to_string();
+                                    mcp.servers.push(config);
+                                    finish(&args.out, &mut results, id, call.id, error_run(message))?;
                                 }
                                 Err(err) => {
                                     // Nothing that doesn't start stays in the settings.
@@ -1108,7 +1127,7 @@ pub async fn run_with_images(
 
         // Only the newest round's images go with later requests; older rounds keep
         // their `[image ...]` lines. ponytail: keep the last few if models need them.
-        let mut changed = specs_list.len() != tools_before;
+        let mut changed = specs_list != tools_before;
         if !round_images.is_empty() {
             for old in &mut rounds {
                 changed |= !old.images.is_empty();

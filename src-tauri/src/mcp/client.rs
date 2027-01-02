@@ -230,7 +230,15 @@ impl Client {
             });
         }
 
-        self.notify("notifications/initialized", None).await
+        // A server that stopped reading would hold this write for ever.
+        let gave_up = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => McpError::Stopped,
+            sent = self.notify("notifications/initialized", None) => return sent,
+            _ = tokio::time::sleep(timeout) => McpError::Timeout,
+        };
+        self.close_and_fail(McpError::Closed { stderr: String::new() });
+        Err(gave_up)
     }
 
     pub async fn list_tools(
@@ -548,6 +556,36 @@ mod tests {
         s.push('\n');
         out.write_all(s.as_bytes()).await.unwrap();
         out.flush().await.unwrap();
+    }
+
+    /// A server that answers `initialize` and then reads nothing more.
+    #[tokio::test]
+    async fn the_last_initialize_message_can_time_out_or_be_stopped() {
+        for stop in [false, true] {
+            let (client_out, server_in) = tokio::io::duplex(16);
+            let (mut to_client, client_in) = tokio::io::duplex(64 * 1024);
+            let client = Client::new(client_in, client_out);
+            let server = tokio::spawn(async move {
+                let mut lines = BufReader::new(server_in).lines();
+                let first = read_json(&mut lines).await;
+                let result = json!({ "protocolVersion": "2025-06-18" });
+                write_json(&mut to_client, &json!({ "jsonrpc": "2.0", "id": first["id"], "result": result })).await;
+                (lines, to_client)
+            });
+            let cancel = CancellationToken::new();
+            let later = cancel.clone();
+            if stop {
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    later.cancel();
+                });
+            }
+            let timeout = Duration::from_millis(if stop { 60_000 } else { 500 });
+            let ran = tokio::time::timeout(Duration::from_secs(5), client.initialize(timeout, &cancel));
+            let expected = if stop { McpError::Stopped } else { McpError::Timeout };
+            assert_eq!(ran.await.expect("hung"), Err(expected));
+            drop(server);
+        }
     }
 
     #[tokio::test]

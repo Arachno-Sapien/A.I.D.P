@@ -379,8 +379,8 @@ impl ModelProvider for OpenAiCompat {
         let mut accumulated_text = String::new();
         let mut reasoning_text = String::new();
         let mut reasoning_details: Vec<serde_json::Value> = Vec::new();
-        let mut accumulated_tool_calls: std::collections::BTreeMap<u32, PartialCall> =
-            std::collections::BTreeMap::new();
+        // Each call with its index, in the order they began.
+        let mut accumulated_tool_calls: Vec<(u32, PartialCall)> = Vec::new();
         let mut last_finish_reason: Option<String> = None;
 
         let on_data = |line: &str| -> Result<Step, ProviderError> {
@@ -449,10 +449,22 @@ impl ModelProvider for OpenAiCompat {
                     if let Some(tool_calls) = &delta.tool_calls {
                         for (idx, item) in tool_calls.iter().enumerate() {
                             let key = item.index.unwrap_or(idx as u32);
-                            let partial = accumulated_tool_calls.entry(key).or_default();
-                            if let Some(id) = &item.id
-                                && !id.is_empty()
-                            {
+                            let id = item.id.as_ref().filter(|id| !id.is_empty());
+                            // As in `relay/chat.rs`: another id at the same index is
+                            // another call.
+                            let found = accumulated_tool_calls
+                                .iter()
+                                .rposition(|(index, _)| *index == key)
+                                .filter(|&at| {
+                                    let held = accumulated_tool_calls[at].1.id.as_ref();
+                                    id.is_none() || held.is_none() || held == id
+                                });
+                            let at = found.unwrap_or_else(|| {
+                                accumulated_tool_calls.push((key, PartialCall::default()));
+                                accumulated_tool_calls.len() - 1
+                            });
+                            let partial = &mut accumulated_tool_calls[at].1;
+                            if let Some(id) = id {
                                 partial.id = Some(id.clone());
                             }
                             if let Some(func) = &item.function {
@@ -497,6 +509,8 @@ impl ModelProvider for OpenAiCompat {
         let mut tool_calls = Vec::new();
         let mut tool_calls_json = Vec::new();
 
+        // By index, as before; calls that share one stay in the order they began.
+        accumulated_tool_calls.sort_by_key(|(index, _)| *index);
         for (idx, mut partial) in accumulated_tool_calls {
             // Some providers send "" for a call without arguments.
             if partial.arguments.trim().is_empty() {

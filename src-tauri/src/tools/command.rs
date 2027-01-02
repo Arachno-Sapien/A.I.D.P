@@ -63,16 +63,38 @@ impl Job {
     /// A job holding `child` that ends its processes when dropped, or `None` if
     /// Windows refuses; the command then relies on `taskkill /T` alone.
     pub(crate) fn holding(child: &tokio::process::Child) -> Option<Job> {
+        // ponytail: a process the shell starts before the assignment below
+        // escapes the job; creating the child suspended would close that gap.
+        Job::assign(child.raw_handle()?)
+    }
+
+    /// As `holding`, for a process known by its id. The caller keeps a handle to it,
+    /// so the id can't have gone to another program.
+    pub(crate) fn holding_id(pid: u32) -> Option<Job> {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{
+            OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE,
+        };
+        // SAFETY: plain values; the handle is closed below, once the job has the process.
+        unsafe {
+            let process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+            if process.is_null() {
+                return None;
+            }
+            let job = Job::assign(process);
+            CloseHandle(process);
+            job
+        }
+    }
+
+    fn assign(process: windows_sys::Win32::Foundation::HANDLE) -> Option<Job> {
         use windows_sys::Win32::System::JobObjects::{
             AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
             SetInformationJobObject,
         };
-        let process = child.raw_handle()?;
-        // ponytail: a process the shell starts before the assignment below
-        // escapes the job; creating the child suspended would close that gap.
         // SAFETY: null attributes and name are allowed; `info` outlives the call;
-        // `process` is the live child's handle; the job handle is owned by `Job`.
+        // `process` is a live process's handle; the job handle is owned by `Job`.
         unsafe {
             let handle = CreateJobObjectW(std::ptr::null(), std::ptr::null());
             if handle.is_null() {
@@ -200,6 +222,60 @@ pub(crate) fn shell_command(command: &str) -> std::process::Command {
     }
 }
 
+/// cmd.exe can't start in a network folder; it runs in C:\Windows instead.
+pub(crate) fn check_folder(root: &Path) -> Result<(), WorkspaceError> {
+    if cfg!(windows) && crate::workspace::display_path(root).starts_with(r"\\") {
+        return Err(WorkspaceError::Io {
+            message: "Commands can't run in a network folder on Windows. Open a folder on a drive of this computer.".to_string(),
+        });
+    }
+    Ok(())
+}
+
+/// The process groups of the commands running now. Quitting runs no destructor, so
+/// the app ends them itself; on Windows their jobs close with the process.
+#[cfg(not(windows))]
+static RUNNING: std::sync::Mutex<std::collections::BTreeSet<u32>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+#[cfg(not(windows))]
+fn running() -> std::sync::MutexGuard<'static, std::collections::BTreeSet<u32>> {
+    RUNNING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A command's place in `RUNNING`, given up when dropped.
+#[cfg(not(windows))]
+struct Running(Option<u32>);
+
+#[cfg(not(windows))]
+impl Running {
+    fn new(pid: Option<u32>) -> Self {
+        running().extend(pid);
+        Self(pid)
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some(pid) = self.0 {
+            running().remove(&pid);
+        }
+    }
+}
+
+/// Ends every running command, for quitting.
+#[cfg(not(windows))]
+pub fn end_running() {
+    for pid in running().iter() {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", "--", &format!("-{pid}")])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
 pub async fn run_command(
     root: &Path,
     command: &str,
@@ -207,6 +283,7 @@ pub async fn run_command(
     cancel: &CancellationToken,
     output_limit: usize,
 ) -> Result<CommandEnd, WorkspaceError> {
+    check_folder(root)?;
     if !root.exists() || !root.is_dir() {
         return Err(WorkspaceError::NotFound);
     }
@@ -226,6 +303,8 @@ pub async fn run_command(
     })?;
 
     let pid = spawned.id();
+    #[cfg(not(windows))]
+    let _running = Running::new(pid);
     #[cfg(windows)]
     let job = Job::holding(&spawned);
     let stdout = spawned.stdout.take();

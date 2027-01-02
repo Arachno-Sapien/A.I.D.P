@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::ipc::Channel;
@@ -92,7 +93,8 @@ pub fn default_shell() -> CommandBuilder {
 
 pub struct Terminal {
     master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
-    writer: Box<dyn Write + Send>,
+    /// To the writer thread: a program that doesn't read would block a write here.
+    input: mpsc::Sender<Vec<u8>>,
     killed: Arc<AtomicBool>,
     /// The program's id, and a handle that keeps the id from going to another program.
     #[cfg(windows)]
@@ -133,7 +135,7 @@ impl Terminal {
         })?;
         drop(pair.slave);
 
-        let writer = pair.master.take_writer().map_err(|e| {
+        let mut writer = pair.master.take_writer().map_err(|e| {
             WorkspaceError::Io {
                 message: e.to_string(),
             }
@@ -176,12 +178,28 @@ impl Terminal {
             let _ = out.send(TerminalEvent::Exit);
         });
 
+        // Writer thread. Dropping portable-pty's Unix writer types a newline and Ctrl+D,
+        // which would run a half-typed command, so it is kept until the program is gone.
+        let (input, queued) = mpsc::channel::<Vec<u8>>();
+        let (running, gone) = mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            for data in queued {
+                if writer.write_all(&data).and_then(|()| writer.flush()).is_err() {
+                    break;
+                }
+            }
+            // Fails once the waiter drops `running`: nothing is ever sent.
+            let _ = gone.recv();
+            drop(writer);
+        });
+
         // Waiter thread: monitors child process. When it exits (or is killed),
         // drops master so ConPTY closes and reader thread gets EOF.
         std::thread::spawn(move || {
             loop {
                 if killed_for_waiter.load(Ordering::SeqCst) {
                     let _ = child.kill();
+                    let _ = child.wait();
                     break;
                 }
                 match child.try_wait() {
@@ -194,11 +212,12 @@ impl Terminal {
             if let Ok(mut lock) = master_for_waiter.lock() {
                 let _ = lock.take();
             }
+            drop(running);
         });
 
         Ok(Self {
             master,
-            writer,
+            input,
             killed,
             #[cfg(windows)]
             process,
@@ -226,16 +245,13 @@ impl Terminal {
         self
     }
 
+    /// Queues `data`; fails once the program takes no more input.
     pub fn write(&mut self, data: &str) -> Result<(), WorkspaceError> {
-        self.writer
-            .write_all(data.as_bytes())
-            .map_err(|e| WorkspaceError::Io {
-                message: e.to_string(),
-            })?;
-        self.writer.flush().map_err(|e| WorkspaceError::Io {
-            message: e.to_string(),
-        })?;
-        Ok(())
+        self.input
+            .send(data.as_bytes().to_vec())
+            .map_err(|_| WorkspaceError::Io {
+                message: "the terminal takes no more input".into(),
+            })
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), WorkspaceError> {
@@ -266,7 +282,12 @@ impl Drop for Terminal {
         // First: they are found through the program, and closing the terminal ends it.
         #[cfg(windows)]
         if let (true, Some(pid)) = (self.ends_children, self.process.0) {
+            // taskkill lists the tree and then ends it. What the program starts in
+            // between is in this job, which ends it when dropped. Only now, so that
+            // what it opened earlier (a browser) isn't in it.
+            let job = crate::tools::command::Job::holding_id(pid);
             crate::tools::command::end_tree(pid);
+            drop(job);
         }
         self.killed.store(true, Ordering::SeqCst);
         if let Ok(mut lock) = self.master.lock() {

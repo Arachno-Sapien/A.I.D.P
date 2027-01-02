@@ -256,13 +256,24 @@ describe("WorkspaceScreen", () => {
 
     expect(await screen.findByTestId("terminal-panel")).toBeDefined();
 
-    // Press Ctrl+\ to toggle off
+    // Press Ctrl+\ to toggle off: hidden, so the shell keeps running
+    const panel = screen.getByTestId("terminal-panel");
     fireEvent.keyDown(window, { key: "\\", ctrlKey: true });
-    expect(screen.queryByTestId("terminal-panel")).toBeNull();
+    expect(screen.getByTestId("terminal-panel")).toBe(panel);
+    expect(panel.closest("[hidden]")).not.toBeNull();
 
     // Press Ctrl+\ to toggle on
     fireEvent.keyDown(window, { key: "\\", ctrlKey: true });
-    expect(await screen.findByTestId("terminal-panel")).toBeDefined();
+    expect(screen.getByTestId("terminal-panel")).toBe(panel);
+    expect(panel.closest("[hidden]")).toBeNull();
+
+    // Another folder, with the terminal hidden: nothing mounted there until it is opened.
+    fireEvent.click(terminalBtn);
+    act(() => useWorkspaceStore.setState({ info: { name: "b", path: "/b", isGit: true } }));
+    expect(screen.queryByTestId("terminal-panel")).toBeNull();
+    // Nor on coming back to the first one.
+    act(() => useWorkspaceStore.setState({ info: { name: "my-app", path: "/projects/my-app", isGit: true } }));
+    expect(screen.queryByTestId("terminal-panel")).toBeNull();
   });
 
   it("toggles the panels with the buttons and shortcuts", () => {
@@ -473,9 +484,9 @@ describe("WorkspaceScreen with a coding agent", () => {
     fireEvent.click(toggle);
     expect(panel.closest("[hidden]")).toBeNull();
 
-    // With no agent left, hiding the terminal unmounts it as before.
+    // With no agent left, it stays too: the shell in it keeps running.
     act(() => useWorkspaceStore.setState({ harnesses: [], harnessTab: null }));
     fireEvent.click(toggle);
-    expect(screen.queryByTestId("terminal-panel")).toBeNull();
+    expect(screen.getByTestId("terminal-panel")).toBe(panel);
   });
 });

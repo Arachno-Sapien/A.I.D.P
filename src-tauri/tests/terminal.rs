@@ -164,6 +164,7 @@ fn a_harness_starts_through_ollama_with_fixed_arguments() {
             assert!(argv.iter().all(|a| !a.contains(flag)), "{argv:?}");
         }
         assert_eq!(cmd.get_env("OLLAMA_HOST").unwrap(), "127.0.0.1:11434");
+        skips_no_proxy(&cmd);
         if cfg!(windows) {
             assert_eq!(cmd.get_env("NoDefaultCurrentDirectoryInExePath").unwrap(), "1");
         } else {
@@ -288,6 +289,7 @@ fn a_users_agent_runs_in_the_shell_with_ollamas_variables() {
     ] {
         assert_eq!(var(name).as_deref(), Some(value), "{name}");
     }
+    skips_no_proxy(&cmd);
 }
 
 /// Runs `cmd` in `folder` until it exits, and returns what it printed.
@@ -632,4 +634,55 @@ fn a_program_in_a_folder_with_a_space_really_runs() {
     assert!(printed.contains("got -c model_provider=aidp"), "{printed}");
     assert!(printed.contains("vendor/m-1"), "{printed}");
     assert!(printed.contains("key=session-key"), "{printed}");
+}
+
+/// A half-typed line must not run when its terminal closes: portable-pty's Unix writer
+/// sends a newline and Ctrl+D when it is dropped.
+#[cfg(unix)]
+#[test]
+fn closing_a_terminal_does_not_run_a_half_typed_command() {
+    let temp = TempDir::new();
+    let (channel, _events) = capture_terminal();
+    let mut term = Terminal::start(temp.path(), shell(), 80, 24, channel).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    term.write("touch marker").unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    drop(term);
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(!temp.path().join("marker").exists(), "the command ran");
+}
+
+#[test]
+fn a_program_that_does_not_read_blocks_no_other_terminal() {
+    let temp = TempDir::new();
+    let state = std::sync::Arc::new(TerminalState::default());
+    let deaf = if cfg!(windows) {
+        let mut c = CommandBuilder::new("cmd.exe");
+        c.args(["/D", "/C", "ping -n 30 127.0.0.1 >nul"]);
+        c
+    } else {
+        // Raw, or the system throws away what it can't hold instead of blocking.
+        let mut c = CommandBuilder::new("sh");
+        c.args(["-c", "stty raw; sleep 30"]);
+        c
+    };
+    let (first, _first_events) = capture_terminal();
+    let (second, _second_events) = capture_terminal();
+    state.insert(0, Terminal::start(temp.path(), deaf, 80, 24, first).unwrap()).unwrap();
+    state.insert(1, Terminal::start(temp.path(), shell(), 80, 24, second).unwrap()).unwrap();
+    state.write(0, "\u{1b}[1;1R").unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+
+    let flood = std::sync::Arc::clone(&state);
+    std::thread::spawn(move || flood.write(0, &"x".repeat(4 * 1024 * 1024)));
+    std::thread::sleep(Duration::from_millis(200));
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        state.write(1, "echo hi\r\n").unwrap();
+        state.close(0).unwrap();
+        done.send(()).unwrap();
+    });
+    finished
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the other terminal or the close was blocked");
 }

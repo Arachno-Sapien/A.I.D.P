@@ -467,8 +467,8 @@ pub fn to_trash(path: &Path) -> Result<(), String> {
     trash.delete(&path).map_err(|e| e.to_string())
 }
 
-/// Only called after `resolve_new` accepted `rel`, so every part is a plain name.
-fn tree_path(rel: &str) -> String {
+/// Only called once `rel` passed the path checks, so no part leaves the folder.
+pub(crate) fn tree_path(rel: &str) -> String {
     Path::new(rel)
         .components()
         .filter_map(|c| match c {

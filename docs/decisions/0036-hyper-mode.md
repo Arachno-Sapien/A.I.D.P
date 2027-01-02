@@ -36,3 +36,7 @@ Installing software and managing files is what was asked for, and no folder-only
 - A server started in Chat is stopped from its card; changing the Workspace folder stops it too, like every server.
 - A Windows administrator prompt (UAC) still needs the user's click.
 - A program started by `run_command` ends with it. On Windows the model is told to open files and apps through `explorer`.
+
+## Consequences
+
+- 2027-01-02: more commands ask: `git checkout`, `git stash drop` and `clear`, `git branch -D`, `diskutil`, downloads piped into zsh or Python, and uninstalls.

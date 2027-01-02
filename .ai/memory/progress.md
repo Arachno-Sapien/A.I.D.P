@@ -1,6 +1,6 @@
 # Progress
 
-Updated: 2026-12-27 by Claude Code (Opus 5.6)
+Updated: 2027-01-02 by Claude Code (Opus 5.6 reviewed, Sonnet fixed and wrote the docs)
 
 ## Current milestone: M6 v0.1 release
 
@@ -39,7 +39,7 @@ Carry-overs: `docs/phases/M4.md` and `docs/phases/M5.md`, "What's left → To M6
 
 ## In progress
 
-Nothing is claimed. Latest release: `0.1.0-rc.22` (2026-12-27, `log/2026-12-27-m6-rc22-release.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
+The final review of M6 is done and what it turned up is fixed (`log/2027-01-02-m6-final-review.md`), under `[Unreleased]`. Next: release `0.1.0`. Latest release: `0.1.0-rc.22` (2026-12-27, `log/2026-12-27-m6-rc22-release.md`). How each release was built and checked is in `log/archive/M6/2026-12-27-progress-history.md`; open it only when you need that history.
 
 Checked on Windows, macOS and Linux: on 2026-12-27 the human reported that `0.1.0-rc.20` was tested on Macs too and works, and that the app has now been checked on every system. The same day: it worked on a Lenovo ThinkPad with 8 GB of RAM with a real project open, and on a friend's MacBook it found the installed Ollama and showed models that machine can run.
 
@@ -47,17 +47,20 @@ Prompt and harness audit 2026-12-27 (Claude Code, Opus 5.6), on `m6-instructions
 
 ## Waiting on the human
 
-- Try rc.22, which nobody has yet as an installed update: update the installed app, then send "go on" after an agent task used up its 25 steps, and run an agent task on Opus 5.6 that starts an outside tool (Anthropic key).
+- An agent task on Opus 5.6 that starts an outside tool, with their Anthropic key.
 - Zoom and font size on a Mac and on Linux.
+- Cmd+Q with an unsaved file on a Mac.
 - Not reported on by itself in rc.20: Export, project instructions (`AGENTS.md`), and **Open in…** with an agent of their own and with a cloud model on their own key.
 - Never reported back: whether the taskbar shows the A.I.D.P icon after an update with no manual refresh (`installer-hooks.nsh`), Hyper Mode with a cloud model, a sign-in to a real online tool service, and Retry with another model.
 - SignPath Foundation: applied 2026-11-12, no reply yet. Once accepted, sign in the Windows release job as decision 0032 says.
 - Cloud models in coding agents (decision 0045) are unchecked with real paid providers, OpenCode and Aider.
 
+Settled 2027-01-02: rc.22 is installed (the update from rc.21 worked on Windows), and "go on" after 25 steps was checked in a real build with a pretend model on this computer: the next request carries the list of finished steps.
+
 After 0.1.0: find the cause of the RAM peak while a long local reply streams (`known-issues.md`, 2026-10-31).
 
 ## Next 3 tasks
 
-1. Review the whole M6 diff. The human agreed on 2026-12-27 that the next release is 0.1.0, with no new features before it.
-2. Get the human's two checks and a decision on the quit problem (`known-issues.md`, 2026-12-27: find it, or ship 0.1.0 with it as a known issue). Fix what these and the review turn up, release `0.1.0`, and close M6 with the human (Task 8).
+1. Release `0.1.0`.
+2. Get the human's checks above, then close M6 with the human (Task 8).
 3. Effort live check with the human's keys (checklist in `.ai/memory/log/2026-11-21-m6-effort-levels.md`).

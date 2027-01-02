@@ -146,6 +146,7 @@ impl Servers {
 
     /// Starts `command` in `root` with no input and no time limit.
     pub async fn start(&self, root: &Path, command: &str) -> Result<u32, WorkspaceError> {
+        super::command::check_folder(root)?;
         if !root.is_dir() {
             return Err(WorkspaceError::NotFound);
         }

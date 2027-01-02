@@ -179,13 +179,15 @@ impl SecretStore for MemoryStore {
     }
 }
 
+/// The last 4 characters of a key, or a mark that shows none of a short one. Never
+/// empty: on a local address an empty hint means the server takes no key.
 pub fn key_hint(key: &SecretString) -> String {
     let s = key.expose_secret();
     let char_count = s.chars().count();
     if char_count >= 12 {
         s.chars().skip(char_count - 4).collect()
     } else {
-        String::new()
+        "\u{2022}\u{2022}".to_string()
     }
 }
 
@@ -201,9 +203,9 @@ mod tests {
     }
 
     #[test]
-    fn key_hint_is_empty_for_short_keys() {
+    fn key_hint_shows_nothing_of_a_short_key() {
         let key = SecretString::from("short".to_string());
-        assert_eq!(key_hint(&key), "");
+        assert_eq!(key_hint(&key), "\u{2022}\u{2022}");
     }
 
     #[test]

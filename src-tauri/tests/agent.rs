@@ -3185,3 +3185,90 @@ async fn an_agent_reply_cut_by_the_limit_says_so() {
     let (result, _, _) = hyper_run(&server, dir.path(), 100_000).await;
     assert!(result.unwrap().cut_off);
 }
+
+/// The text of each tool result the last request carried.
+fn tool_results(bodies: &[serde_json::Value]) -> Vec<String> {
+    let messages = bodies.last().unwrap()["messages"].as_array().unwrap();
+    let of_tools = messages.iter().filter(|m| m["role"] == "tool");
+    of_tools.map(|m| m["content"].as_str().unwrap().to_string()).collect()
+}
+
+fn assert_no_tool_offered_twice(bodies: &[serde_json::Value]) {
+    for body in bodies {
+        let tools = body["tools"].as_array().unwrap();
+        let mut names: Vec<&str> =
+            tools.iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
+        let all = names.len();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), all, "{tools:?}");
+    }
+}
+
+/// A Hyper Mode run that approves everything, with the server "fake" as id 1.
+async fn run_with_fake(calls: Vec<String>, settings: &Services, hub: &Hub) -> HyperRun {
+    let server = MockServer::start().await;
+    let dir = TempDir::new();
+    Mock::given(method("POST"))
+        .respond_with(QueueResponder::new(calls))
+        .mount(&server)
+        .await;
+    hyper_run_with(&server, dir.path(), 100_000, settings, hub, true).await
+}
+
+#[tokio::test]
+async fn a_server_that_died_can_be_started_again_in_the_same_task() {
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    settings.add_mcp_server("fake", &fake_command()).unwrap();
+    let calls = vec![
+        start_fake(),
+        sse_tool_calls(&[("c1", "mcp__fake__die", json!({}))]),
+        start_fake(),
+        sse_tool_calls(&[("c2", "mcp__fake__echo", json!({"text": "back"}))]),
+        sse_text("Done."),
+    ];
+    let (result, _, bodies) = run_with_fake(calls, &settings, &hub).await;
+    hub.stop_all().await;
+    assert!(result.is_ok(), "got: {result:?}");
+    assert_eq!(tool_results(&bodies).last().unwrap(), "back");
+    assert_no_tool_offered_twice(&bodies);
+}
+
+#[tokio::test]
+async fn turning_a_server_off_does_not_end_the_task() {
+    let mcp_dir = TempDir::new();
+    let settings = services();
+    settings.add_mcp_server("fake", &fake_command()).unwrap();
+    let add = ("c1", "add_mcp_server", json!({"name": "other", "command": fake_command()}));
+    // The second is about to get id 2, and is turned off before it starts.
+    for (call, off) in [(start_fake(), 1), (sse_tool_calls(&[add]), 2)] {
+        let hub = Hub::new(mcp_dir.path().to_path_buf());
+        hub.stop(off).await;
+        let (result, _, bodies) =
+            run_with_fake(vec![call, sse_text("Done.")], &settings, &hub).await;
+        hub.stop_all().await;
+        assert!(result.is_ok(), "got: {result:?}");
+        let results = tool_results(&bodies);
+        assert!(results[0].contains("stopped in Settings"), "{}", results[0]);
+    }
+    // Turned off, not removed.
+    assert_eq!(settings.mcp_servers().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_server_just_added_is_not_offered_twice() {
+    let mcp_dir = TempDir::new();
+    let hub = Hub::new(mcp_dir.path().to_path_buf());
+    let settings = services();
+    let calls = vec![
+        sse_tool_calls(&[("c1", "add_mcp_server", json!({"name": "fake", "command": fake_command()}))]),
+        start_fake(),
+        sse_text("Done."),
+    ];
+    let (result, _, bodies) = run_with_fake(calls, &settings, &hub).await;
+    hub.stop_all().await;
+    assert!(result.is_ok(), "got: {result:?}");
+    assert_no_tool_offered_twice(&bodies);
+}

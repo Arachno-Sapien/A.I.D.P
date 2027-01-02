@@ -4,6 +4,7 @@ use super::online::{self, Account};
 use super::{
     split_name, to_specs, web_address, McpError, ServerConfig, LIST_TIMEOUT, START_TIMEOUT, STDERR_TAIL_BYTES,
 };
+use crate::gateway::http::Clients;
 use crate::gateway::ToolSpec;
 use crate::secrets::SecretStore;
 use crate::tools::command::{kill_tree, shell_command};
@@ -48,7 +49,7 @@ struct Process {
 /// What online servers need.
 #[derive(Clone)]
 struct Online {
-    http: reqwest::Client,
+    http: Clients,
     secrets: Arc<dyn SecretStore>,
 }
 
@@ -69,27 +70,26 @@ pub struct Hub {
     /// How many agent runs use each server. A held server is never idle: a run can
     /// spend over 10 minutes on commands and approvals between two calls.
     holds: Arc<Mutex<HashMap<u32, usize>>>,
-    /// The cancel token of each Test in flight, with a number unique to that Test, so
-    /// an older Test ending can't remove a newer one's token.
+    /// The server and cancel token of each Test and sign-in in flight, by a number
+    /// of its own.
     tests: Arc<Mutex<Tests>>,
+    /// Cancelled by `stop_all`: the app is quitting, and no start goes on.
+    closing: CancellationToken,
 }
 
-/// The last Test number given out, and each server's Test in flight: (number, token).
-type Tests = (u64, HashMap<u32, (u64, CancellationToken)>);
+/// The last Test number given out, and each one in flight: number to (server, token).
+type Tests = (u64, HashMap<u64, (u32, CancellationToken)>);
 
-/// Removes a Test's cancel token when the Test ends, unless a newer Test replaced it.
+/// Removes a Test's cancel token when the Test ends.
 struct TestGuard {
     tests: Arc<Mutex<Tests>>,
-    id: u32,
-    generation: u64,
+    number: u64,
 }
 
 impl Drop for TestGuard {
     fn drop(&mut self) {
         let mut guard = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
-        if guard.1.get(&self.id).is_some_and(|(g, _)| *g == self.generation) {
-            guard.1.remove(&self.id);
-        }
+        guard.1.remove(&self.number);
     }
 }
 
@@ -136,18 +136,25 @@ impl Hub {
             starting: Arc::new(Mutex::new(HashMap::new())),
             holds: Arc::new(Mutex::new(HashMap::new())),
             tests: Arc::new(Mutex::new((0, HashMap::new()))),
+            closing: CancellationToken::new(),
         }
     }
 
     /// Lets the hub reach online servers, with the user's sign-ins in `secrets`.
     pub fn with_online(mut self, http: reqwest::Client, secrets: Arc<dyn SecretStore>) -> Self {
-        self.online = Some(Online { http, secrets });
+        self.online = Some(Online { http: Clients::new(http), secrets });
         self
     }
 
     fn stop_count(&self, id: u32) -> u64 {
         let guard = self.stops.lock().unwrap_or_else(PoisonError::into_inner);
         guard.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Drops any start of server `id` in flight, without turning it off.
+    fn count_stop(&self, id: u32) {
+        let mut guard = self.stops.lock().unwrap_or_else(PoisonError::into_inner);
+        *guard.entry(id).or_insert(0) += 1;
     }
 
     /// The user turned the server on again: agent runs may start it.
@@ -215,7 +222,7 @@ impl Hub {
             kill_running(old, false).await;
         }
 
-        if cancel.is_cancelled() {
+        if cancel.is_cancelled() || self.closing.is_cancelled() {
             return Err(McpError::Stopped);
         }
 
@@ -232,10 +239,12 @@ impl Hub {
             last_used: Instant::now(),
         };
 
-        let init = client.initialize(START_TIMEOUT, cancel).await;
-        let tools_res = match init {
-            Ok(()) => client.list_tools(LIST_TIMEOUT, cancel).await,
-            Err(e) => Err(e),
+        let tools_res = tokio::select! {
+            res = async {
+                client.initialize(START_TIMEOUT, cancel).await?;
+                client.list_tools(LIST_TIMEOUT, cancel).await
+            } => res,
+            _ = self.closing.cancelled() => Err(McpError::Stopped),
         };
 
         match tools_res {
@@ -245,7 +254,7 @@ impl Hub {
                 entry.last_used = Instant::now();
                 let mut guard = self.running.lock().await;
                 // Checked under the lock `stop` takes after counting, so one of the two sees the other.
-                if self.stop_count(config.id) != stops_before {
+                if self.stop_count(config.id) != stops_before || self.closing.is_cancelled() {
                     drop(guard);
                     kill_running(entry, false).await;
                     return Err(McpError::Stopped);
@@ -360,7 +369,16 @@ impl Hub {
         let (online, url) = self.online_server(config)?;
         let (_guard, cancel) = self.begin_test(config.id);
         let credential = oauth::sign_in(&online.http, &url, open, &cancel).await?;
-        self.save(config.id, &credential).await
+        {
+            // Held over the save, so once `cancel_test` returns none can follow it.
+            let _tests = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
+            if cancel.is_cancelled() {
+                return Err("Sign-in cancelled.".to_string());
+            }
+            oauth::save(online.secrets.as_ref(), config.id, &credential)?;
+        }
+        self.forget_running(config.id).await;
+        Ok(())
     }
 
     /// Uses a token the user made at the service instead of signing in.
@@ -375,8 +393,26 @@ impl Hub {
         if let Some(online) = &self.online {
             oauth::delete(online.secrets.as_ref(), id)?;
         }
-        self.drop_running(id).await;
+        self.forget_running(id).await;
         Ok(())
+    }
+
+    /// Remove in Settings: forgets an online server's sign-in, then stops it. Programs
+    /// have none, so they can be removed without a keychain. A failure leaves the
+    /// server as it was.
+    pub async fn remove(&self, config: &ServerConfig) -> Result<(), String> {
+        self.cancel_test(config.id);
+        if web_address(&config.command).is_some() {
+            self.sign_out(config.id).await?;
+        }
+        self.stop(config.id).await;
+        Ok(())
+    }
+
+    /// After the sign-in changed: a server running or starting has the old one.
+    async fn forget_running(&self, id: u32) {
+        self.count_stop(id);
+        self.drop_running(id).await;
     }
 
     fn online_server(&self, config: &ServerConfig) -> Result<(Online, reqwest::Url), String> {
@@ -391,7 +427,7 @@ impl Hub {
             oauth::save(online.secrets.as_ref(), id, credential)?;
         }
         // The next use connects again, with it.
-        self.drop_running(id).await;
+        self.forget_running(id).await;
         Ok(())
     }
 
@@ -407,12 +443,11 @@ impl Hub {
         let cancel = CancellationToken::new();
         let mut guard = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
         guard.0 += 1;
-        let generation = guard.0;
-        guard.1.insert(id, (generation, cancel.clone()));
+        let number = guard.0;
+        guard.1.insert(number, (id, cancel.clone()));
         let test = TestGuard {
             tests: Arc::clone(&self.tests),
-            id,
-            generation,
+            number,
         };
         (test, cancel)
     }
@@ -445,10 +480,10 @@ impl Hub {
         Ok(names)
     }
 
-    /// Cancel in Settings: ends the Test of server `id` in flight, if any.
+    /// Cancel in Settings: ends every Test and sign-in of server `id` in flight.
     pub fn cancel_test(&self, id: u32) {
         let guard = self.tests.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((_, cancel)) = guard.1.get(&id) {
+        for (_, cancel) in guard.1.values().filter(|(server, _)| *server == id) {
             cancel.cancel();
         }
     }
@@ -559,7 +594,16 @@ impl Hub {
         }
     }
 
+    /// For quitting: no start goes on, and every server is ended.
     pub async fn stop_all(&self) {
+        self.closing.cancel();
+        // A start holds its server's turn until it has cleaned up.
+        let turns: Vec<_> = {
+            let guard = self.starting.lock().unwrap_or_else(PoisonError::into_inner);
+            guard.values().cloned().collect()
+        };
+        let done = futures_util::future::join_all(turns.into_iter().map(|t| t.lock_owned()));
+        let _ = tokio::time::timeout(Duration::from_secs(2), done).await;
         let entries: Vec<Running> = {
             let mut guard = self.running.lock().await;
             guard.drain().map(|(_, r)| r).collect()

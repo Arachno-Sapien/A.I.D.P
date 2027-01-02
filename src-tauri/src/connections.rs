@@ -2,6 +2,7 @@ use crate::db::connections::{
     delete_connection, get_connection, insert_connection, list_chat_models, list_connections,
     record_test, set_default_model, set_models, update_key_hint, ConnectionRow,
 };
+use crate::gateway::http::Clients;
 use crate::gateway::url::{check_base_url, Transport};
 use crate::gateway::{
     provider, ChatEvent, ChatMessage, ChatRequest, ConnectionKind, Effort, EffortSupport, ImageInput, LocalOptions,
@@ -67,10 +68,11 @@ const LOCAL_CONNECT: std::time::Duration = std::time::Duration::from_millis(300)
 
 /// One quick, keyless look at a local server's model list. None when it is not
 /// running, or what answers is not an OpenAI-compatible server.
-async fn probe_local_server(http: &reqwest::Client, c: &LocalCandidate<'_>) -> Option<LocalServer> {
+async fn probe_local_server(http: &Clients, c: &LocalCandidate<'_>) -> Option<LocalServer> {
     let connect = tokio::net::TcpStream::connect(server_address(c.base_url)?);
     tokio::time::timeout(LOCAL_CONNECT, connect).await.ok()?.ok()?;
     let resp = http
+        .for_url(c.base_url)
         .get(format!("{}/models", c.base_url))
         .timeout(std::time::Duration::from_millis(1500))
         .send()
@@ -365,7 +367,7 @@ pub(crate) fn check_model_name(name: &str) -> Result<(), AppError> {
 pub struct Services {
     pub(crate) db: Mutex<Connection>,
     secrets: Arc<dyn SecretStore>,
-    http: reqwest::Client,
+    http: Clients,
     ollama_url: String,
 }
 
@@ -422,7 +424,7 @@ impl Services {
         Self {
             db: Mutex::new(db),
             secrets,
-            http,
+            http: Clients::new(http),
             ollama_url: crate::ollama::OLLAMA_URL.to_string(),
         }
     }
@@ -433,7 +435,7 @@ impl Services {
     }
 
     pub fn ollama(&self) -> Ollama {
-        Ollama::new(self.http.clone(), self.ollama_url.clone())
+        Ollama::new(self.http.for_url(&self.ollama_url), self.ollama_url.clone())
     }
 
     pub fn db_conn(&self) -> Result<std::sync::MutexGuard<'_, Connection>, AppError> {
@@ -468,7 +470,7 @@ impl Services {
         let secret_key = SecretString::from(key.to_string());
         let prov = provider(
             input.kind,
-            self.http.clone(),
+            self.http.for_url(&base_url),
             base_url.clone(),
             secret_key.clone(),
         );
@@ -577,7 +579,7 @@ impl Services {
         };
 
         let key = self.key_for(&row)?;
-        let prov = provider(row.kind, self.http.clone(), row.base_url, key);
+        let prov = provider(row.kind, self.http.for_url(&row.base_url), row.base_url, key);
         let test_res = prov.test_connection().await;
         let now = now_secs();
         let ok = test_res.is_ok();
@@ -601,13 +603,8 @@ impl Services {
             get_connection(&db, id)?.ok_or(AppError::NotFound)?
         };
 
-        let key = match self.secrets.get(id) {
-            Ok(k) => k,
-            Err(SecretError::NotFound) => return Err(AppError::KeyMissing),
-            Err(SecretError::Unavailable(m)) => return Err(AppError::Keychain { message: m }),
-        };
-
-        let prov = provider(row.kind, self.http.clone(), row.base_url, key);
+        let key = self.key_for(&row)?;
+        let prov = provider(row.kind, self.http.for_url(&row.base_url), row.base_url, key);
         let models = prov.list_models().await?;
         Ok(models)
     }
@@ -630,7 +627,7 @@ impl Services {
         let new_secret_key = SecretString::from(api_key.to_string());
         let prov = provider(
             row.kind,
-            self.http.clone(),
+            self.http.for_url(&row.base_url),
             row.base_url.clone(),
             new_secret_key.clone(),
         );
@@ -680,7 +677,11 @@ impl Services {
             });
         }
 
-        if let Err(e) = self.secrets.delete(id) {
+        // A server added without a key has no entry to remove, and may be on a computer
+        // with no keychain. Still tried: an older short key left no hint behind.
+        if let Err(e) = self.secrets.delete(id)
+            && !keyless(row.kind, &row.base_url, &row.key_hint)
+        {
             return Err(match e {
                 SecretError::Unavailable(m) => AppError::Keychain { message: m },
                 SecretError::NotFound => AppError::NotFound,
@@ -1242,7 +1243,7 @@ impl Services {
         };
 
         let key = self.key_for(&row)?;
-        Ok(provider(row.kind, self.http.clone(), row.base_url, key))
+        Ok(provider(row.kind, self.http.for_url(&row.base_url), row.base_url, key))
     }
 
     /// The key requests to this connection carry: none for Ollama or for a local

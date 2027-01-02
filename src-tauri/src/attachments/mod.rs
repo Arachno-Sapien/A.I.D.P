@@ -353,9 +353,9 @@ pub async fn add_paths(store: &AttachmentStore, paths: Vec<PathBuf>) -> Attachme
     out
 }
 
-/// Removes attachments no message refers to that are older than `grace`. After a chat
-/// is deleted that is `UNUSED_GRACE`, since a file may still wait in a composer; at
-/// start it is everything from before the start, since no composer holds one yet.
+/// Removes attachments no message refers to that are older than `grace`. The app
+/// passes `UNUSED_GRACE`, at start and after a chat is deleted: a file may still wait
+/// in a composer, in this window of the app or another.
 pub fn remove_unused(
     services: &Services,
     store: &AttachmentStore,

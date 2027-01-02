@@ -1251,3 +1251,31 @@ async fn list_models_leaves_out_embedding_models() {
     let ids: Vec<String> = provider(&server).list_models().await.unwrap().into_iter().map(|m| m.id).collect();
     assert_eq!(ids, vec!["gpt-4o".to_string(), "qwen/qwen3-0.6b".to_string()]);
 }
+
+#[tokio::test]
+async fn tool_calls_without_an_index_stay_apart() {
+    let server = MockServer::start().await;
+    let body = sse(&[
+        r#"{"choices":[{"delta":{"tool_calls":[{"id":"c1","function":{"name":"read_file","arguments":"{\"path\":"}}]}}]}"#,
+        r#"{"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"\"a\"}"}}]}}]}"#,
+        r#"{"choices":[{"delta":{"tool_calls":[{"id":"c2","function":{"name":"list_files","arguments":"{}"}}]}}]}"#,
+        r#"{"choices":[{"delta":{},"finish_reason":"tool_calls"}]}"#,
+        "[DONE]",
+    ]);
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(body))
+        .mount(&server)
+        .await;
+    let (channel, _) = capture();
+    let reply = provider(&server)
+        .stream_chat(req(), channel, CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(
+        reply.tool_calls,
+        vec![
+            ToolCall { id: "c1".into(), name: "read_file".into(), input: json!({"path": "a"}) },
+            ToolCall { id: "c2".into(), name: "list_files".into(), input: json!({}) },
+        ]
+    );
+}

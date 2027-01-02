@@ -517,3 +517,38 @@ async fn an_older_test_does_not_remove_a_newer_tests_cancel() {
     assert!(!alive(pid), "process {pid} still runs");
     hub.stop_all().await;
 }
+
+/// Cancel ends every Test of the server in flight, not only the newest.
+#[tokio::test]
+async fn cancel_ends_every_test_in_flight() {
+    let dir = TempDir::new();
+    let hub = Hub::new(dir.path().to_path_buf());
+    let h = hub.clone();
+    let older = tokio::spawn(async move { h.test(&fake("silent")).await });
+    wait_spawned(dir.path(), 1).await;
+    let h = hub.clone();
+    let newer = tokio::spawn(async move { h.test(&fake("silent")).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+
+    hub.cancel_test(1);
+    for test in [older, newer] {
+        let res = tokio::time::timeout(Duration::from_secs(5), test).await;
+        assert_eq!(res.expect("still running").unwrap(), Err(McpError::Stopped));
+    }
+}
+
+/// macOS and Linux run no destructor at exit, so a server still starting is ended too.
+#[tokio::test]
+async fn stop_all_ends_a_server_that_is_still_starting() {
+    let dir = TempDir::new();
+    let hub = Hub::new(dir.path().to_path_buf());
+    let h = hub.clone();
+    let task =
+        tokio::spawn(async move { h.start(&fake("silent"), &CancellationToken::new()).await });
+    let pid = wait_spawned(dir.path(), 1).await[0];
+
+    hub.stop_all().await;
+    assert!(!alive(pid), "process {pid} still runs");
+    let res = tokio::time::timeout(Duration::from_secs(5), task).await;
+    assert_eq!(res.expect("still starting").unwrap(), Err(McpError::Stopped));
+}

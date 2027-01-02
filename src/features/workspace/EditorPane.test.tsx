@@ -103,7 +103,7 @@ describe("EditorPane", () => {
     fireEvent.click(closeBtn);
 
     // Prompt to discard changes appears
-    expect(screen.getByText("Discard unsaved changes?")).toBeDefined();
+    expect(screen.getByText("Discard unsaved changes to a.ts?")).toBeDefined();
 
     // Clicking Discard removes tab
     const discardBtn = screen.getByRole("button", { name: "Discard" });
@@ -155,3 +155,25 @@ describe("EditorPane", () => {
   });
 });
 
+
+describe("EditorPane discard question", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("names the file, and goes when another tab is shown", () => {
+    buffers.clear();
+    const file = (path: string, dirty: boolean) => {
+      buffers.set(path, createState("a", path));
+      return { path, name: path, version: "v1", lineEnding: "lf" as const, hasBom: false, isSecret: false, dirty };
+    };
+    useWorkspaceStore.setState({ tabs: [file("a.ts", true), file("b.ts", false)], active: "a.ts", conflict: null });
+    render(<EditorPane />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close a.ts" }));
+    expect(screen.getByText("Discard unsaved changes to a.ts?")).toBeDefined();
+
+    fireEvent.click(screen.getByRole("tab", { name: "b.ts" }));
+    expect(screen.queryByRole("button", { name: "Discard" })).toBeNull();
+  });
+});

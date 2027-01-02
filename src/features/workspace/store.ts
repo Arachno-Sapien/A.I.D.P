@@ -43,6 +43,8 @@ export interface ReviewFile {
   original: string | null;
   /** The text after its last write. */
   current: string;
+  /** Someone else changed it between two of the agent's writes, so Undo leaves it. */
+  changed?: boolean;
 }
 
 export type DirtyPromptAction =
@@ -220,6 +222,14 @@ function sameSelection(a: SelectionInfo | null, b: SelectionInfo | null) {
   if (a === null || b === null) return a === b;
   return a.text === b.text && a.fromLine === b.fromLine && a.toLine === b.toLine;
 }
+
+/** Said in the error bar too: the editor's own bar only shows on the file's tab. */
+const conflictText = ({ path, kind }: Conflict) =>
+  `${path.split("/").pop()} ${kind === "deleted" ? "was deleted or moved." : "changed on disk."}`;
+
+/** The error left once `path` is dealt with: another file's conflict is still said. */
+const errorAfter = ({ conflict, error }: Pick<WorkspaceStore, "conflict" | "error">, path: string) =>
+  conflict && conflict.path !== path && error === conflictText(conflict) ? error : null;
 
 // Every editor state writes itself back into `buffers`, which is what Save,
 // the AI context and tab switching read. The file's language is loaded first,
@@ -635,7 +645,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       set((s) => ({
         tabs: nextTabs,
         conflict: s.conflict?.path === path ? null : s.conflict,
-        error: null,
+        error: errorAfter(s, path),
         revision: s.revision + 1,
       }));
       syncUnsaved(nextTabs);
@@ -668,6 +678,8 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       tabs: remaining,
       active: nextActive,
       conflict: s.conflict?.path === path ? null : s.conflict,
+      // Only this file's conflict message goes; any other error stays.
+      error: s.conflict?.path === path && s.error === conflictText(s.conflict) ? null : s.error,
     }));
     syncUnsaved(remaining);
   },
@@ -766,9 +778,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
       if (res.status === "ok") noteInstructionsWrite(proposal.path);
       if (res.status === "error") {
         if (res.error.kind === "changedOnDisk") {
-          set({ conflict: { path: proposal.path, kind: "changedOnDisk" } });
+          noteConflict({ path: proposal.path, kind: "changedOnDisk" });
         } else if (res.error.kind === "notFound") {
-          set({ conflict: { path: proposal.path, kind: "deleted" } });
+          noteConflict({ path: proposal.path, kind: "deleted" });
         } else {
           set({ error: workspaceErrorText(res.error) });
         }
@@ -852,7 +864,11 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     const known = review.find((f) => f.path === path);
     set({
       review: known
-        ? review.map((f) => (f.path === path ? { ...f, current: after } : f))
+        ? review.map((f) => {
+            if (f.path !== path) return f;
+            const edited = before !== null && lf(before) !== lf(f.current);
+            return { ...f, current: after, ...(edited ? { changed: true } : {}) };
+          })
         : [...review, { path, original: before, current: after }],
     });
   },
@@ -868,7 +884,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
     const res = await commands.readFile(path);
     if (res.status === "error") return workspaceErrorText(res.error);
     // Only the agent's own text is put back: anything since then is someone's work.
-    if (lf(res.data.text) !== lf(file.current)) {
+    if (file.changed || lf(res.data.text) !== lf(file.current)) {
       return `${path} changed after the agent wrote it, so it was left as it is.`;
     }
 
@@ -935,6 +951,10 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => ({
   },
 }));
 
+function noteConflict(conflict: Conflict) {
+  useWorkspaceStore.setState({ conflict, error: conflictText(conflict) });
+}
+
 /** After a write: the folder's instructions are asked for again if it was theirs. */
 export function noteInstructionsWrite(path: string) {
   if (/^(agents|claude)\.md$/i.test(path)) {
@@ -980,14 +1000,14 @@ async function writeTab(path: string, options?: { overwrite?: boolean }) {
     set((s) => ({
       tabs: nextTabs,
       conflict: s.conflict?.path === path ? null : s.conflict,
-      error: null,
+      error: errorAfter(s, path),
     }));
     syncUnsaved(nextTabs);
   } else {
     if (res.error.kind === "changedOnDisk") {
-      set({ conflict: { path, kind: "changedOnDisk" } });
+      noteConflict({ path, kind: "changedOnDisk" });
     } else if (res.error.kind === "notFound") {
-      set({ conflict: { path, kind: "deleted" } });
+      noteConflict({ path, kind: "deleted" });
     } else {
       set({ error: workspaceErrorText(res.error) });
     }

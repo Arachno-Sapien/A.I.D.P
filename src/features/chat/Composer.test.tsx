@@ -7,6 +7,7 @@ vi.mock("../../lib/bindings", () => ({
   commands: {
     pickAttachments: vi.fn(),
     attachBytes: vi.fn(),
+    listConversations: vi.fn(),
     readAttachment: vi.fn().mockResolvedValue({ status: "ok", data: "iVBORw0KGgo=" }),
   },
 }));
@@ -111,5 +112,53 @@ describe("Composer attachments", () => {
 
     fireEvent.paste(box, { clipboardData: { files: [] } });
     expect(commands.attachBytes).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Composer draft", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(commands.listConversations).mockResolvedValue({ status: "ok", data: [] });
+  });
+
+  const composer = (store: ReturnType<typeof createChatStore>, onSend = vi.fn()) => (
+    <Composer store={store} onSend={onSend} onStop={vi.fn()} streaming={false} />
+  );
+  const box = () => screen.getByRole("textbox", { name: "Message" }) as HTMLTextAreaElement;
+
+  it("keeps a half-written message while another screen is shown, per chat", () => {
+    const chat = createChatStore("chat");
+    const side = createChatStore("workspace");
+    const first = render(composer(chat));
+    fireEvent.change(box(), { target: { value: "half" } });
+    first.unmount();
+
+    const other = render(composer(side));
+    expect(box().value).toBe("");
+    other.unmount();
+
+    render(composer(chat));
+    expect(box().value).toBe("half");
+  });
+
+  it("is cleared by Send", () => {
+    const chat = createChatStore("chat");
+    const onSend = vi.fn();
+    render(composer(chat, onSend));
+    fireEvent.change(box(), { target: { value: "hello" } });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onSend).toHaveBeenCalledWith("hello");
+    expect(box().value).toBe("");
+    expect(chat.getState().draft).toBe("");
+  });
+
+  it("stays in its place: gone when the place changes, kept when it doesn't", async () => {
+    const chat = createChatStore("workspace");
+    await chat.getState().openPlace("C:/a");
+    chat.getState().setDraft("about a");
+    await chat.getState().openPlace("C:/a");
+    expect(chat.getState().draft).toBe("about a");
+    await chat.getState().openPlace("C:/b");
+    expect(chat.getState().draft).toBe("");
   });
 });

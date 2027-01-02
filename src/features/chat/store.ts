@@ -150,6 +150,8 @@ export function canTryAgain(m: UiMessage): boolean {
 export interface ChatHooks {
   onToolCall?(step: ToolStep): void;
   onToolResult?(step: ToolStep): void;
+  /** Where the Review at end switch is now; the workspace imports chat, not the reverse. */
+  reviewAtEndOn?(): boolean;
 }
 
 export interface ChatStore {
@@ -161,6 +163,8 @@ export interface ChatStore {
   place: string | null;
   conversations: Conversation[];
   saveError: string | null;
+  /** The message being written: here so it outlives the composer. */
+  draft: string;
   /** Files attached to the message being written. */
   pending: MessageAttachment[];
   /** Why a file wasn't attached, or why the message can't be sent. */
@@ -169,6 +173,7 @@ export interface ChatStore {
   hyper: boolean;
 
   setHyper(on: boolean): void;
+  setDraft(text: string): void;
   addAttachments(list: MessageAttachment[], refused?: string[]): void;
   removeAttachment(id: string): void;
   pickAttachments(): Promise<void>;
@@ -510,11 +515,13 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
     place: null,
     conversations: [],
     saveError: null,
+    draft: "",
     pending: [],
     attachNotice: null,
     hyper: false,
 
     setHyper: (on: boolean) => set({ hyper: on }),
+    setDraft: (text: string) => set({ draft: text }),
 
     addAttachments: (list: MessageAttachment[], refused: string[] = []) => {
       const pending = [...get().pending];
@@ -578,6 +585,8 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
     },
 
     openPlace: async (place: string | null) => {
+      // A message half written for one place must not turn up in another.
+      if (place !== get().place) set({ draft: "" });
       // Hyper Mode was turned on for the folder that was open.
       set({ place, opened: true, hyper: false });
       const res = await commands.listConversations(place);
@@ -724,6 +733,10 @@ export const createChatStore = (surface: ChatSurface, hooks?: ChatHooks) => {
       // Hyper Mode was turned off since: it must not come back on by itself.
       if (request.hyper && !get().hyper) {
         return "Turn Hyper Mode back on to carry on this task.";
+      }
+      // The same for Review at end: edits would reach the disk without asking.
+      if (request.reviewAtEnd && hooks?.reviewAtEndOn?.() === false) {
+        return "Turn Review at end back on to carry on this task.";
       }
 
       const known = knownModel(model);

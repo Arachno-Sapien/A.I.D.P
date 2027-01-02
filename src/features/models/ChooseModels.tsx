@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MutableRefObject } from "react";
 import { commands, type ModelInfo } from "../../lib/bindings";
 import { appErrorText } from "../chat/appErrorText";
 import { useModelsStore } from "./store";
@@ -9,6 +9,8 @@ export interface ChooseModelsProps {
   initialSelected?: string[];
   onSave: () => void;
   onCancel: () => void;
+  /** Gets where a dialog's focus should start: the filter, or Cancel with no models. */
+  firstRef?: MutableRefObject<HTMLElement | null>;
 }
 
 export function ChooseModels({
@@ -17,7 +19,11 @@ export function ChooseModels({
   initialSelected,
   onSave,
   onCancel,
+  firstRef,
 }: ChooseModelsProps) {
+  const setFirst = (el: HTMLElement | null) => {
+    if (firstRef) firstRef.current = el;
+  };
   const [filter, setFilter] = useState("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(
     () => new Set(initialSelected ?? []),
@@ -83,6 +89,7 @@ export function ChooseModels({
         <>
           <div className="mb-3">
             <input
+              ref={setFirst}
               type="text"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -125,6 +132,7 @@ export function ChooseModels({
 
       <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-800">
         <button
+          ref={available.length === 0 ? setFirst : undefined}
           type="button"
           onClick={onCancel}
           className="px-4 py-2 text-xs font-medium text-neutral-300 hover:text-white bg-neutral-800 hover:bg-neutral-700 rounded-lg transition-colors cursor-pointer"

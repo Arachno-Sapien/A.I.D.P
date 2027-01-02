@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@tauri-apps/api/core", () => ({
+  Channel: class {
+    onmessage = (_: unknown) => {};
+  },
+}));
+
 vi.mock("../../lib/bindings", () => ({
   commands: {
     readFile: vi.fn(),
@@ -12,11 +18,15 @@ vi.mock("../../lib/bindings", () => ({
     recentFolders: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     listConversations: vi.fn().mockResolvedValue({ status: "ok", data: [] }),
     stopReply: vi.fn().mockResolvedValue(undefined),
+    runAgent: vi.fn().mockResolvedValue({ status: "ok", data: null }),
+    setDefaultModel: vi.fn().mockResolvedValue({ status: "ok", data: null }),
   },
 }));
 
 import { commands } from "../../lib/bindings";
 import type { ToolStep } from "../chat/store";
+// Before agent.ts: imported after it, the cycle leaves the store without its hooks.
+import { useWorkspaceChatStore } from "./chatStore";
 import { agentHooks } from "./agent";
 import { useWorkspaceStore } from "./store";
 
@@ -144,5 +154,62 @@ describe("review at the end", () => {
     expect(s.review).toEqual([]);
     expect(s.reviewDiff).toBeNull();
     expect(s.reviewAtEnd).toBe(false);
+  });
+});
+
+describe("review at the end, with the user's own edit in between", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({ review: [], tabs: [], proposal: null, children: {}, error: null });
+    vi.mocked(commands.writeFile).mockResolvedValue({ status: "ok", data: "v10" });
+    vi.mocked(commands.deleteEntry).mockResolvedValue({ status: "ok", data: null });
+  });
+
+  const left = (path: string) => `${path} changed after the agent wrote it, so it was left as it is.`;
+
+  it("Undo leaves the file, and Keep still works", async () => {
+    agentHooks.onToolResult!(edit("a.ts", "one\n", "two\n"));
+    // The user saved their own line before the agent wrote again.
+    agentHooks.onToolResult!(edit("a.ts", "two\nmine\n", "three\nmine\n"));
+    // A later clean write doesn't take the mark away.
+    agentHooks.onToolResult!(edit("a.ts", "three\nmine\n", "four\nmine\n"));
+    vi.mocked(commands.readFile).mockResolvedValue(onDisk("four\nmine\n"));
+
+    expect(await useWorkspaceStore.getState().undoReview("a.ts")).toBe(left("a.ts"));
+    expect(commands.writeFile).not.toHaveBeenCalled();
+    useWorkspaceStore.getState().keepReview();
+    expect(useWorkspaceStore.getState().review).toEqual([]);
+  });
+
+  it("Undo doesn't delete a new file the user changed in between", async () => {
+    agentHooks.onToolResult!(created("new.ts", "hi\n"));
+    agentHooks.onToolResult!(edit("new.ts", "hi\nmine\n", "ho\nmine\n"));
+    vi.mocked(commands.readFile).mockResolvedValue(onDisk("ho\nmine\n"));
+
+    expect(await useWorkspaceStore.getState().undoReview("new.ts")).toBe(left("new.ts"));
+    expect(commands.deleteEntry).not.toHaveBeenCalled();
+  });
+
+  it("only the line endings differing is not a change", async () => {
+    agentHooks.onToolResult!(edit("a.ts", "one\n", "two\n"));
+    agentHooks.onToolResult!(edit("a.ts", "two\r\n", "three\n"));
+    vi.mocked(commands.readFile).mockResolvedValue(onDisk("three\n"));
+    expect(await useWorkspaceStore.getState().undoReview("a.ts")).toBeNull();
+  });
+});
+
+describe("Retry after Review at end was turned off", () => {
+  it("is refused, so edits don't reach the disk without asking", async () => {
+    useWorkspaceStore.setState({ reviewAtEnd: false });
+    useWorkspaceChatStore.setState({
+      messages: [
+        { id: "u", role: "user", text: "Build", status: "complete" },
+        { id: "a", role: "assistant", text: "", status: "error", parts: [], request: { agent: true, reviewAtEnd: true } },
+      ],
+      streaming: false,
+    });
+    const note = await useWorkspaceChatStore.getState().retry("a", { connectionId: 2, modelId: "m2" });
+    expect(note).toBe("Turn Review at end back on to carry on this task.");
+    expect(useWorkspaceChatStore.getState().messages).toHaveLength(2);
   });
 });
