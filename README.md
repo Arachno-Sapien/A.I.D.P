@@ -14,7 +14,7 @@ A.I.D.P, short for AI Integrated Development Platform, is a desktop app for work
 
 ## Status
 
-v0.1 is in release candidates, and the latest is 0.1.0-rc.22. Everything listed under "What v0.1 does" below is built: cloud models through OpenAI-compatible APIs and Anthropic, local models through Ollama, keys in the system keychain, the coding workspace with AI edits as diffs and agent tools that ask before every command, a Hyper Mode that works through a whole task by itself, outside tools over MCP with a Browser checks preset, a terminal, attachments, themes, chat history, settings, and signed updates.
+The latest version is 0.1.0. Everything listed under "What v0.1 does" below is built: cloud models through OpenAI-compatible APIs and Anthropic, local models through Ollama, keys in the system keychain, the coding workspace with AI edits as diffs and agent tools that ask before every command, a Hyper Mode that works through a whole task by itself, outside tools over MCP with a Browser checks preset, a terminal, attachments, themes, chat history, settings, and signed updates.
 
 It runs on Windows, macOS and Linux. Windows is the development machine and gets the most testing. CI builds and tests all three, and `0.1.0-rc.20` was checked by hand on all three. It also ran on a laptop with 8 GB of RAM.
 

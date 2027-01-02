@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2027-01-02
+
+The first version that isn't a release candidate. What changed since 0.1.0-rc.22:
+
 ### Changed
 - **Hyper Mode asks before more commands that destroy things:** `git checkout`, `git stash drop`, `git branch -D`, `diskutil`, downloads piped into zsh or Python, and uninstalls.
 - **Commands on Windows:** one with several lines, or in a network folder, is now refused. Before, only the first line ran, or it ran in the Windows folder.
